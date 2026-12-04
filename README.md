@@ -306,6 +306,7 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 ### 🔌 Tools exposed to the agent
 
 * **`image_generate`** — draw an image with an active subscription, optionally with up to five reference images for editing, honouring per-provider media policy and account rotation, and reporting a policy refusal as an error rather than an empty result.
+* **Image-bearing tool results** — when a tool such as `read_image` returns a picture, Codex requests carry it as an `input_image` block instead of flattened file metadata, so the model can actually see the image; text-only results keep the plain string form.
 * **Local tool calling** — the Copilot CLI driver translates CLI process output into streaming chunks and multi-turn tool-call deltas, so tool use works in CLI mode with no token emulation.
 
 ---

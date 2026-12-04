@@ -5,6 +5,26 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.10] - 2026-12-04
+
+A hotfix for Codex tool results. Images returned by a tool arrived at the model
+as plain text, so a `read_image` result was described as file metadata instead of
+a picture. Reported upstream as GitHub #40; the Anthropic path had the same defect
+fixed in 0.7.21.
+
+### Fixed
+- Codex Responses: a tool result that carries images is now sent as rich
+  `function_call_output` content (`input_text` + `input_image`) instead of a
+  flattened string, so the model can see the image. Text-only tool results keep
+  the original string shape.
+- The version guard no longer rejects valid patches ending in zero (`0.9.10`,
+  `0.9.20`, `0.9.90`): those are plain semver and npm preserves them. The guard
+  now flags the shape npm actually normalises — a leading zero in a component
+  (`npm version 0.6.09` writes `0.6.9`), which is what the historical `0.6.90`
+  note described (#1150).
+
+---
+
 ## [0.9.9] - 2026-12-04
 
 ### Added

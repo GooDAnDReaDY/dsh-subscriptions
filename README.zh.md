@@ -268,6 +268,7 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 ### 提供给智能体的工具
 
 * **`image_generate`** — 用活动订阅生成图像，可选最多五张参考图用于编辑，遵循各供应商的媒体策略与账号轮换；策略拒绝以错误返回，而不是空结果。
+* **带图片的工具结果** — 当 `read_image` 等工具返回图片时，Codex 请求会以 `input_image` 块携带图片，而不是被压平成文件元数据，模型因此能看到图片；纯文本结果保持原字符串形式。
 * **本地工具调用** — Copilot CLI 驱动把进程输出转换为流式分片与多轮工具调用增量，因此 CLI 模式下工具调用同样可用且无需令牌仿真。
 
 ---
