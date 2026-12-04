@@ -21,6 +21,16 @@
   <a href="README.zh.md"><b>🇨🇳 中文说明</b></a>
 </p>
 
+<table align="center">
+  <tr>
+    <td align="center">
+      ⭐ <strong>如果您喜欢这个插件，请在 GitHub 上为它点亮 Star</strong> — 这能让我知道插件对您有用，并鼓励我继续开发和维护它。
+      <br><br>
+      🐛 <strong>如果您发现 Bug 或希望增加功能</strong>，请使用任意语言在 GitHub 上提交 Issue — 我会评估您的建议，并在后续版本中实现有价值的改进。
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
@@ -193,6 +203,14 @@ customVendors:
 * **导入已有会话** — 发现机器上已有的凭据（供应商 CLI 配置、GitHub CLI `hosts.yml`、Windows 凭据管理器），无需重新登录。
 * **可靠刷新** — 导入的 CLI 会话持续刷新，不会一小时后失效；缺失或错误的客户端密钥会明确指出，而不是淹没在泛泛的 `400` 里。
 * **桌面端支持** — 应用方案（`dsh-app://`）可通过主机相等性检查，同时回环套接字校验与默认拒绝的跨站保护依然生效。
+
+---
+
+### ⌨️ CLI 与远程控制
+
+* **在终端查看状态与用量** — `dsh-subscriptions status`、`usage --csv`、`config`、`sources`、`packs` 和 `doctor` 无需打开浏览器即可读取正在运行的主机。
+* **脚本写入** — `fast <session>`、`set <path> <value>`、`vault snapshot|restore` 和 `packs add` 通过界面使用的同一套受信任设置路由修改状态。
+* **远程主机** — 将 `DSH_SUBS_URL` 指向目标主机并传入 `DSH_AUTH_TOKEN`；助手会以 Bearer 令牌发送。有效的令牌可以在没有浏览器 `Origin`/`Referer` 头的情况下执行写入，而显式的跨站浏览器请求仍会被拒绝。
 
 ---
 

@@ -21,6 +21,16 @@
   <a href="README.zh.md"><b>🇨🇳 中文说明</b></a>
 </p>
 
+<table align="center">
+  <tr>
+    <td align="center">
+      ⭐ <strong>If you like this plugin, please star it on GitHub</strong> — it shows me that the plugin is useful to you and motivates me to keep developing it.
+      <br><br>
+      🐛 <strong>If you find a bug or would like to request a feature</strong>, open a GitHub issue in any language — I will review your proposal and implement useful suggestions in a future plugin version.
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
@@ -234,6 +244,14 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 
 ---
 
+### ⌨️ CLI and remote control
+
+* **Status and usage from the shell** — `dsh-subscriptions status`, `usage --csv`, `config`, `sources`, `packs` and `doctor` read the running host without opening a browser.
+* **Writes from scripts** — `fast <session>`, `set <path> <value>`, `vault snapshot|restore` and `packs add` change state through the same trusted settings routes the UI uses.
+* **Remote hosts** — point `DSH_SUBS_URL` at the host and pass `DSH_AUTH_TOKEN`; the helper sends it as a Bearer token. A valid token is accepted for writes without browser `Origin`/`Referer` headers, while explicit cross-site browser requests stay rejected.
+
+---
+
 ### 🧠 Reasoning, effort and model catalog
 
 * **Reasoning effort** — models advertise their supported levels from the live catalog; the chosen effort travels in each vendor's own protocol (Codex `/responses`, Claude adaptive thinking, Grok, Antigravity `thinkingConfig`).
@@ -443,6 +461,16 @@ The plugin registers 59 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/webhook/test` | POST | webhook |
 
 <!-- routes:end -->
+
+---
+
+## 🖼️ Visual verification
+
+![The plugin page served by DSH, showing @goodandready/dsh-subscriptions v0.9.7 and its running state](media/visual-verification.png)
+
+Screenshot of the real plugin page from the isolated test profile: DSH serves this
+package as `v0.9.7`, the component reports `Running`, and its settings surface is
+registered. The image contains no accounts, tokens or personal data.
 
 ---
 

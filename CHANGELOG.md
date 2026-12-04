@@ -5,6 +5,37 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.9] - 2026-12-04
+
+### Added
+- Added GitHub Star + Issue CTA banner in `README.md`, `README.ru.md`, and `README.zh.md` (#1143).
+- Added unobtrusive `⭐ Star on GitHub` (`starRepo`) footer CTA link in `SubsSection` settings card (#1145), synced `lib/client.en.js`, `lib/client.zh.js`, and `docs/design/DESIGN.md`.
+
+## [0.9.7] - 2026-11-29
+
+A hotfix release from the 0.9.6 audit. It restores writes for the CLI and the
+documented remote helper and removes the two dead surfaces the audit found. No
+user-facing UI changed; the settings card and every widget are the same as in
+0.9.6.
+
+### Fixed
+- CLI and the documented remote helper can write again: a valid
+  `Authorization: Bearer $DSH_AUTH_TOKEN` is now accepted before the mutation
+  origin gate, so `fast`, `set`, `vault snapshot|restore` and `packs add` no
+  longer answer 403 when they send only the bearer token. Explicit cross-site
+  requests are still rejected first; a wrong or absent token stays closed.
+- Removed the `contextWindowFor` convenience export; production resolves
+  windows through `resolveContextWindow().window`.
+
+### Changed
+- `lib/messages.js` split into a stable facade plus `messages-shared.js`,
+  `messages-openai.js` and `messages-providers.js`; the import surface is
+  unchanged.
+- `lib/routes/status-extras.js` split: `/diagnostic-wizard`,
+  `/session-reasoning` and `/probe` moved to `lib/routes/status-tools.js`.
+
+---
+
 ## [0.9.6] - 2026-11-27
 
 A release with no product changes: it ships the guard that makes the release
