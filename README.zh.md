@@ -239,6 +239,7 @@ customVendors:
   * **Power** — 全部控件，包括主动配额防护、时段规则、路由预设与工具策略。
   * 当前模式不展示的分组会说明它暂存了多少设置并指向 Power，因此不会显得无声损坏。无法识别的值回落到 Balanced，绝不回落到 Power。
 * **常用项都在卡片里** — 账号槽位、`autoLoopback`、`privacyMask`、配额组件、到期提醒、fast mode、详略程度、Ollama 回退、按供应商的工具白名单、传输计时与冷却和探测间隔。`settings.yaml` 只保留协议身份（OAuth client id、redirect URI、基础 URL 覆盖）与密钥。
+* **可隐藏的加星链接** — 卡片底部的 `⭐ GitHub 加星` 快捷入口由 `showStarLink` 控制（默认开启）。隐藏只移除该链接，账号、轮换、额度和其他控件照常工作。
 * **输入框配额指示器 (`composerQuota`)** — 显示在模型切换器旁。模式：`off`、`percent`、`bar`（带绿/琥珀/红阈值的小条）与 `forecast`（按加权消耗速度估算续航；样本不足时显示 `calibrating…`，零消耗时显示 `no usage`）。本地 Ollama 或无活动账号时自动隐藏。
 * **SUBS 胶囊** — 会话标题栏中的 `SUBS (N)`，带池健康指示灯（最高用量低于 50% 为绿，50–90% 琥珀，90% 及以上为红，无连接为灰）。点击打开列出各账号冷却与配额的会话控制台。
 * **可拖拽 HUD** — `shell.overlay` 上带环形刻度的浮动气泡，通过 portal 挂载。可拖到任意位置，24px 内吸附屏幕边缘，半隐藏时探出，并记住位置。
@@ -306,6 +307,7 @@ dsh-subscriptions:
   sidebarQuotaDisplay: 'off' # 侧边栏配额表: off | auto | always
   showSpeedToggle: false    # 输入框内显示 Codex 速度按钮
   showSubsPill: false       # 标题栏显示 SUBS 胶囊
+  showStarLink: true        # 设置卡片底部显示 ⭐ GitHub 加星快捷链接
   enableToasts: true        # 隔离与配额事件的应用内提醒
   enableQueue: true         # 有界并发队列，避免瞬时 429
   accountMaxConcurrency: 2  # 单账号最大并发流

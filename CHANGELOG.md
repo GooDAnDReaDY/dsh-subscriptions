@@ -5,6 +5,34 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.11] - 2026-12-09
+
+An audit release. It bounds every remaining upstream body read, gives the 0.9.9
+Star shortcut an off switch, restores the missing 0.9.8 release note and pins the
+patched dev toolchain.
+
+### Added
+- The `⭐ Star on GitHub` shortcut in the settings card footer is now a setting
+  (`showStarLink`, on by default) and can be hidden without affecting accounts,
+  rotation, quotas or any other control (#1155).
+
+### Security
+- Remaining upstream bodies are bounded: the shared `wire.readJson` vendor path,
+  proxy pass-through, Ollama and Antigravity payloads, vault-sync JSON/text,
+  quota/error bodies and the alert redirect drain now go through the limited
+  readers, closing the paths 0.9.8 left unguarded (#1156).
+
+### Fixed
+- `CHANGELOG.md` records the 0.9.8 security release that was published without a
+  section, so the release history no longer skips a version (#1154).
+
+### Changed
+- Dev toolchain: `cross-spawn` and `minimatch` overrides pin the patched
+  `7.1.2`/`11.0.12` releases, so `npm audit` (including dev) is clean again; the
+  advisories came through eslint and never reached runtime dependencies (#1157).
+
+---
+
 ## [0.9.10] - 2026-12-04
 
 A hotfix for Codex tool results. Images returned by a tool arrived at the model
@@ -30,6 +58,20 @@ fixed in 0.7.21.
 ### Added
 - Added GitHub Star + Issue CTA banner in `README.md`, `README.ru.md`, and `README.zh.md` (#1143).
 - Added unobtrusive `⭐ Star on GitHub` (`starRepo`) footer CTA link in `SubsSection` settings card (#1145), synced `lib/client.en.js`, `lib/client.zh.js`, and `docs/design/DESIGN.md`.
+
+## [0.9.8] - 2026-12-01
+
+A security release: upstream JSON reads are bounded and one unescaped history
+field is fixed.
+
+### Security
+- Upstream provider and metadata responses are now read through `readJsonLimited`
+  with a 2 MiB cap (content-length and streaming), so a broken or hostile endpoint
+  cannot stream an unbounded body into memory (#1125).
+- The subscriptions history table escapes the request status before inserting it
+  into the page, matching the neighbouring fields (#1126).
+
+---
 
 ## [0.9.7] - 2026-11-29
 

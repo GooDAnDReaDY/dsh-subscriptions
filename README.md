@@ -277,6 +277,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
   * **Power** — every control, including the proactive quota guard, time-of-day rules, routing presets and tool policies.
   * A group the current mode does not present says how many settings it is holding back and points at Power, so nothing looks silently broken. An unrecognised value falls back to Balanced, never to Power.
 * **Everything common is in the card** — account slots, `autoLoopback`, `privacyMask`, quota widgets, expiry notifications, fast mode, verbosity, Ollama fallback, the per-provider tool allowlist, transport timings and the cooldown and probe intervals. Only protocol identity (OAuth client ids, redirect URIs, base-URL overrides) and secrets stay in `settings.yaml`.
+* **Dismissible Star link** — the footer's `⭐ Star on GitHub` shortcut is a setting (`showStarLink`, on by default). Hiding it removes only the link; accounts, rotation, quotas and every other control keep working.
 * **Composer quota indicator (`composerQuota`)** — renders beside the model switcher. Modes: `off`, `percent`, `bar` (a mini bar with green / amber / red thresholds) and `forecast` (a runway estimate from a recency-weighted burn rate; it says `calibrating…` until it has enough samples and `no usage` when nothing is consumed). It hides itself for local Ollama and when nothing is active.
 * **SUBS session pill** — `SUBS (N)` in the session header with a pool-health LED (green below 50% max usage, amber 50–90%, red at or above 90%, grey when nothing is connected). Clicking it opens a console listing every account with its cooldown and quota.
 * **Draggable HUD widget** — a floating bubble with a ring gauge of the active balance on `shell.overlay`, mounted through a portal. It drags anywhere, snaps to any screen edge within 24px, peeks when half-hidden and remembers its position.
@@ -344,6 +345,7 @@ dsh-subscriptions:
   sidebarQuotaDisplay: 'off' # sidebar meter: off | auto | always
   showSpeedToggle: false    # show the Codex Speed button in the composer
   showSubsPill: false       # show the SUBS indicator in the chat header
+  showStarLink: true        # show the ⭐ Star on GitHub shortcut in the settings card footer
   enableToasts: true        # in-app toast alerts on quarantine and quota events
   enableQueue: true         # bounded concurrency queue to prevent bursts of 429 errors
   accountMaxConcurrency: 2  # max concurrent active streams per account
