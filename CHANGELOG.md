@@ -5,6 +5,28 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.14] - 2026-12-11
+
+The coverage and routing-intelligence batch: add an OpenAI-compatible provider
+without code, keep capability-specific requests on accounts that can serve them,
+map fallback models explicitly, and cap runaway token/cost spend.
+
+### Added
+- Custom provider wizard in Accounts for OpenAI-compatible endpoints, with a
+  starter template catalog; `dsh-subscriptions packs catalog` exposes the same
+  templates from the shell (#1189).
+- `taskRouting` keeps requests with images, tools or a long context on accounts
+  whose capability manifest can serve them; `strict` fails loudly when none can
+  (#1191).
+- `modelEquivalents` maps fallback models per target provider instead of relying
+  only on the built-in family heuristic (#1192).
+- `budgets` caps daily or session tokens/cost per provider and returns a
+  non-retryable `BUDGET_EXCEEDED` before the upstream call (#1193).
+- Research note for Windsurf/Codeium documents the private Connect-RPC protocol
+  and the no-go decision for a built-in adapter (#1190).
+
+---
+
 ## [0.9.13] - 2026-12-11
 
 The second batch of the UX roadmap: a retention loop built from measured data.
