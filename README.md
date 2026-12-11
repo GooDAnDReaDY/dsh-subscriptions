@@ -248,6 +248,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 
 * **Status and usage from the shell** — `dsh-subscriptions status`, `usage --csv`, `config`, `sources`, `packs` and `doctor` read the running host without opening a browser.
 * **Sign in from the shell** — `dsh-subscriptions login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec]` starts browser or device-code sign-in, prints the URL or code, and waits until `/status` reports the account as configured. `--json` returns the start payload instead of waiting.
+* **Weekly value report from the shell** — `dsh-subscriptions report [--json]` prints the same seven-day requests, tokens, API-equivalent value, ROI and fallback count as the Insights pane. `weeklyDigest` can also push it to the configured webhook once a week.
 * **Writes from scripts** — `fast <session>`, `set <path> <value>`, `vault snapshot|restore` and `packs add` change state through the same trusted settings routes the UI uses.
 * **Remote hosts** — point `DSH_SUBS_URL` at the host and pass `DSH_AUTH_TOKEN`; the helper sends it as a Bearer token. A valid token is accepted for writes without browser `Origin`/`Referer` headers, while explicit cross-site browser requests stay rejected.
 
@@ -279,6 +280,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
   * A group the current mode does not present says how many settings it is holding back and points at Power, so nothing looks silently broken. An unrecognised value falls back to Balanced, never to Power.
 * **Everything common is in the card** — account slots, `autoLoopback`, `privacyMask`, quota widgets, expiry notifications, fast mode, verbosity, Ollama fallback, the per-provider tool allowlist, transport timings and the cooldown and probe intervals. Only protocol identity (OAuth client ids, redirect URIs, base-URL overrides) and secrets stay in `settings.yaml`.
 * **First-run path** — an empty card offers a three-step wizard (provider → browser, device code or local CLI import → verify) and shows the result of the connection check. Empty Overview, Dashboard and Accounts panes point at the same actions instead of rendering blank tables, and the Overview health strip can check one account in place with latency, remaining quota and released state. Settings search reports the match count, clears with one click and jumps to the first pane that has a hit.
+* **Insights pane** — a dedicated tab combines the seven-day value report, an incident feed that explains *why* a request failed and offers the next action, a quota planner that projects a planned daily load against the reset window, deterministic subscription advice (idle plans, cooldowns, repeated rate limits) and a repair center for unhealthy accounts. Nothing changes configuration automatically.
 * **Dismissible Star link** — the footer's `⭐ Star on GitHub` shortcut is a setting (`showStarLink`, on by default). Hiding it removes only the link; accounts, rotation, quotas and every other control keep working.
 * **Composer quota indicator (`composerQuota`)** — renders beside the model switcher. Modes: `off`, `percent`, `bar` (a mini bar with green / amber / red thresholds) and `forecast` (a runway estimate from a recency-weighted burn rate; it says `calibrating…` until it has enough samples and `no usage` when nothing is consumed). It hides itself for local Ollama and when nothing is active.
 * **SUBS session pill** — `SUBS (N)` in the session header with a pool-health LED (green below 50% max usage, amber 50–90%, red at or above 90%, grey when nothing is connected). Clicking it opens a console listing every account with its cooldown and quota.
@@ -410,7 +412,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 59 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 61 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -420,6 +422,7 @@ The plugin registers 59 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/alerts` | GET | alerts |
 | `/dsh-subscriptions/analytics` | GET | analytics |
 | `/dsh-subscriptions/analytics/savings` | GET | analytics |
+| `/dsh-subscriptions/analytics/weekly` | GET | analytics |
 | `/dsh-subscriptions/analyze-session` | POST | analyze-session |
 | `/dsh-subscriptions/client.css` | GET | client.css |
 | `/dsh-subscriptions/config` | GET, PUT | config |
@@ -454,6 +457,7 @@ The plugin registers 59 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/quarantine/probe` | POST | quarantine |
 | `/dsh-subscriptions/queue` | GET | queue |
 | `/dsh-subscriptions/quota-forecast` | GET | quota-forecast |
+| `/dsh-subscriptions/quota/plan` | GET | quota |
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
@@ -480,7 +484,7 @@ The plugin registers 59 exact routes on the DSH web server. This table is genera
 
 ## 🖼️ Visual verification
 
-![The Subscriptions card and setup wizard at v0.9.12, shown in Dark and Light: first-run Overview, empty Accounts/Dashboard, all three wizard steps, a search hit and the health check](media/visual-verification.png)
+![The Insights tab at v0.9.13, shown in Dark and Light: seven-day value report, incident feed with causes and actions, quota planner, subscription advisor and repair center](media/visual-verification.png)
 
 Screenshot of the real plugin page from the isolated test profile: DSH serves this
 package as `v0.9.7`, the component reports `Running`, and its settings surface is

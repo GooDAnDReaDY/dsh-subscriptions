@@ -3,6 +3,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { formatWeeklyReport } from '../lib/weekly-report.js'
 
 export function parseArgs(argv) {
   const args = Array.isArray(argv) ? argv.slice() : []
@@ -85,6 +86,7 @@ export function buildRequest(options, env = process.env) {
     }
   }
   if (options.command === 'config') return { url: base + '/config', init: { method: 'GET', headers } }
+  if (options.command === 'report') return { url: base + '/analytics/weekly', init: { method: 'GET', headers } }
   if (options.command === 'sources') return { url: base + '/sources', init: { method: 'GET', headers } }
   if (options.command === 'packs') return { url: base + '/config', init: { method: 'GET', headers } }
   if (options.command === 'diagnostics') return { url: base + '/diagnostics', init: { method: 'GET', headers } }
@@ -462,6 +464,12 @@ export async function run(argv = process.argv.slice(2), env = process.env, fetch
   if (options.command === 'sources' && !options.json) {
     try { return { text: formatSources(JSON.parse(text || '{}')), contentType: 'text/plain' } } catch { /* fall back to raw */ }
   }
+  if (options.command === 'report' && !options.json) {
+    try {
+      const payload = JSON.parse(text || '{}')
+      return { text: formatWeeklyReport(payload.weekly), contentType: 'text/plain' }
+    } catch { /* fall back to raw */ }
+  }
   return { text, contentType: res.headers.get('content-type') || '' }
 }
 
@@ -496,7 +504,7 @@ async function main() {
   const options = parseArgs(argv)
   const result = await run(argv)
   if (result.help) {
-    process.stdout.write('Usage: dsh-subscriptions <status|login|usage|fast|config|set|sources|packs|vault|tui|doctor> [options]\n  login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec] [--json]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  packs\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
+    process.stdout.write('Usage: dsh-subscriptions <status|login|report|usage|fast|config|set|sources|packs|vault|tui|doctor> [options]\n  login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec] [--json]\n  report [--json]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  packs\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
     return
   }
   if (result.tuiData && !options.once) { await runTui(result.tuiData); return }

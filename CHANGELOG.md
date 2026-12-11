@@ -5,6 +5,31 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.13] - 2026-12-11
+
+The second batch of the UX roadmap: a retention loop built from measured data.
+The card now shows what the subscriptions delivered, explains failures, plans a
+quota runway, recommends what to change and groups repair actions in one place.
+
+### Added
+- Insights tab with a seven-day value report: requests, tokens, API-equivalent
+  value, ROI, fallbacks and a daily chart. Daily buckets persist for 35 days, so
+  the report survives the 1 000-row request history cap (#1179).
+- Failure explainer: history is classified into auth, quota, rate limit, proxy,
+  network, config, client-version, vendor and fallback incidents, and the
+  diagnostics report exposes the same feed (#1180).
+- Quota planner: project requests/day and tokens/request onto the current quota
+  window, with days to exhaustion, reset sufficiency and upcoming resets
+  (#1181).
+- Subscription advisor: deterministic recommendations for idle plans, cooling
+  or exhausted accounts, repeated rate limits and high error rates (#1182).
+- Repair center: grouped unhealthy accounts with test, re-authorization,
+  diagnostics and "check all" actions (#1183).
+- `weeklyDigest` opt-in webhook report, and `dsh-subscriptions report [--json]`
+  for the same seven-day summary from the shell.
+
+---
+
 ## [0.9.12] - 2026-12-11
 
 The first batch of the UX roadmap. An empty settings card now leads to a

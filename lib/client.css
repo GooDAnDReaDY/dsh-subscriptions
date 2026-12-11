@@ -55,4 +55,23 @@
 /* Keep the active tab readable when the pointer rests on it; the hover rule otherwise wins. */
 .dsub-tabActive,.dsub-tabActive:hover{color:var(--dsw-alias-bg-layer-3)}
 /* #1163: the shared block wraps the dashboard group; keep the wrapper visible so the pane can render. */
-.dsub-wrap[data-tab=dashboard]>.dsub-block,.dsub-wrap[data-tab=routing]>.dsub-block{display:block!important}
+.dsub-wrap[data-tab=dashboard]>.dsub-block,.dsub-wrap[data-tab=routing]>.dsub-block,.dsub-wrap[data-tab=insights]>.dsub-block{display:block!important}
+
+/* #1179-#1183: Insights pane */
+.dsub-wrap[data-tab=insights]>:not([data-pane=insights]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar){display:none}
+.dsub-wrap[data-tab=insights] [data-pane]:not([data-pane=insights]){display:none}
+.dsub-ret-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.dsub-ret-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.dsub-ret-chart{display:flex;align-items:flex-end;gap:6px;height:76px;margin:12px 0 8px}
+.dsub-ret-barWrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0}
+.dsub-ret-bar{width:100%;background:var(--dsw-alias-brand-primary);border-radius:3px 3px 0 0;min-height:3px}
+.dsub-ret-day{font-size:9px;color:var(--dsw-alias-label-tertiary)}
+.dsub-ret-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.dsub-ret-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.dsub-ret-rowMain{flex:1;min-width:0}
+.dsub-ret-rowMain .dsub-sub{overflow-wrap:anywhere;word-break:break-word}
+.dsub-ret-bad{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,transparent)}
+.dsub-ret-warn{border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 45%,transparent)}
+.dsub-ret-info{border-color:var(--dsw-alias-border-l2)}
+.dsub-ret-plan{margin-top:10px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.dsub-ret-resets{margin-top:10px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l3)}
