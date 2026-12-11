@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 
 export function parseArgs(argv) {
   const args = Array.isArray(argv) ? argv.slice() : []
-  const command = args.shift() || 'status'
-  const options = { command, csv: false, json: false, once: false, type: 'accounts', sessionId: '', mode: 'fast', help: false, setKey: '', setValue: '', packAction: '', packFile: '', vaultAction: '', vaultArg: '' }
+  let command = args.shift() || 'status'
+  const leadingHelp = command === '--help' || command === '-h'
+  if (leadingHelp) command = 'status'
+  const options = {
+    command, csv: false, json: false, once: false, type: 'accounts', sessionId: '', mode: 'fast', help: leadingHelp,
+    setKey: '', setValue: '', packAction: '', packFile: '', vaultAction: '', vaultArg: '',
+    provider: '', index: 1, method: 'browser', wait: true, timeoutSec: 300,
+  }
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]
     if (arg === '--csv') options.csv = true
@@ -15,6 +22,12 @@ export function parseArgs(argv) {
     else if (arg === '--help' || arg === '-h') options.help = true
     else if (arg === '--type') options.type = args[++i] || 'accounts'
     else if (arg === '--session') options.sessionId = args[++i] || ''
+    else if (arg === '--index') options.index = Number(args[++i] || 1)
+    else if (arg === '--device') options.method = 'device'
+    else if (arg === '--browser') options.method = 'browser'
+    else if (arg === '--no-wait') options.wait = false
+    else if (arg === '--timeout') options.timeoutSec = Number(args[++i] || 300)
+    else if (command === 'login' && !options.provider && !arg.startsWith('-')) options.provider = arg
     else if (command === 'set' && !options.setKey) options.setKey = arg
     else if (command === 'set') options.setValue = arg
     else if (command === 'packs' && arg === 'add') options.packAction = 'add'
@@ -85,6 +98,169 @@ export function buildRequest(options, env = process.env) {
     return { url: base + '/vault/snapshots', init: { method: 'GET', headers } }
   }
   throw new Error('unknown command: ' + options.command)
+}
+
+function cliBaseUrl(env = process.env) {
+  return String(env.DSH_SUBS_URL || 'http://127.0.0.1:3080/dsh-subscriptions').replace(/\/$/, '')
+}
+
+function loopbackOrigin(base) {
+  try {
+    const url = new URL(base)
+    const host = url.hostname
+    if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') return url.origin
+  } catch { /* invalid base is reported by fetch */ }
+  return ''
+}
+
+function loginHeaders(env, base, { json = false } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (json) headers['Content-Type'] = 'application/json'
+  if (env.DSH_AUTH_TOKEN) headers.Authorization = 'Bearer ' + env.DSH_AUTH_TOKEN
+  else {
+    // #1166: a local CLI request has no browser Origin. Send one for loopback
+    // targets so the same-origin mutation gate accepts device-code POSTs; a
+    // remote target still needs DSH_AUTH_TOKEN.
+    const origin = loopbackOrigin(base)
+    if (origin) headers.Origin = origin
+  }
+  return headers
+}
+
+export function normalizeLoginTarget(options) {
+  const provider = String(options.provider || '').trim().toLowerCase()
+  if (!provider) throw new Error('login requires a provider: dsh-subscriptions login <provider> [--device]')
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(provider)) throw new Error('invalid provider name: ' + options.provider)
+  const rawIndex = options.index === undefined || options.index === null || options.index === '' ? 1 : options.index
+  const index = Number(rawIndex)
+  if (!Number.isInteger(index) || index < 1 || index > 99) throw new Error('--index must be an integer between 1 and 99')
+  const method = options.method === 'device' ? 'device' : 'browser'
+  return { provider, index, method }
+}
+
+export function buildLoginStartRequest(options, env = process.env) {
+  const target = normalizeLoginTarget(options)
+  const base = cliBaseUrl(env)
+  if (target.method === 'device') {
+    return {
+      url: base + '/oauth/device/start',
+      init: { method: 'POST', headers: loginHeaders(env, base, { json: true }), body: JSON.stringify({ provider: target.provider, index: target.index }) },
+      target,
+    }
+  }
+  const params = new URLSearchParams({ provider: target.provider, index: String(target.index) })
+  return { url: base + '/oauth/start?' + params.toString(), init: { method: 'GET', headers: loginHeaders(env, base) }, target }
+}
+
+export function buildLoginPollRequest(state, env = process.env) {
+  const base = cliBaseUrl(env)
+  return {
+    url: base + '/oauth/device/poll',
+    init: { method: 'POST', headers: loginHeaders(env, base, { json: true }), body: JSON.stringify({ state }) },
+  }
+}
+
+export function buildLoginStatusRequest(env = process.env) {
+  const base = cliBaseUrl(env)
+  return { url: base + '/status', init: { method: 'GET', headers: loginHeaders(env, base) } }
+}
+
+export function loginConfigured(status, provider, index) {
+  const accounts = Array.isArray(status && status.accounts) ? status.accounts : []
+  return accounts.some((account) => account
+    && String(account.provider) === provider
+    && Number(account.index) === Number(index)
+    && Boolean(account.configured))
+}
+
+function loginPayload(target, extra = {}) {
+  return { ok: true, provider: target.provider, index: target.index, method: target.method, ...extra }
+}
+
+function parseLoginResponse(text, url) {
+  try {
+    return JSON.parse(text || '{}')
+  } catch {
+    throw new Error('invalid login response from ' + url)
+  }
+}
+
+async function runLogin(options, env, fetchImpl, sleepImpl, io) {
+  const target = normalizeLoginTarget(options)
+  const timeoutSec = Number(options.timeoutSec)
+  if (!Number.isFinite(timeoutSec) || timeoutSec <= 0) throw new Error('--timeout must be a positive number of seconds')
+  const start = buildLoginStartRequest(options, env)
+  const started = await fetchImpl(start.url, start.init)
+  const startText = await started.text()
+  if (!started.ok) throw new Error('HTTP ' + started.status + ': ' + startText.slice(0, 500))
+  const payload = parseLoginResponse(startText, start.url)
+  const json = Boolean(options.json)
+  const wait = options.wait && !json
+  if (target.method === 'device') {
+    return waitForDeviceLogin(payload, target, { env, fetchImpl, sleepImpl, io, timeoutSec, wait, json })
+  }
+  return waitForBrowserLogin(payload, target, { env, fetchImpl, sleepImpl, io, timeoutSec, wait, json })
+}
+
+async function waitForDeviceLogin(payload, target, { env, fetchImpl, sleepImpl, io, timeoutSec, wait, json }) {
+  const userCode = String(payload.userCode || '')
+  const authUrl = String(payload.authUrl || '')
+  if (!payload.state || !userCode || !authUrl) {
+    throw new Error('device login is not available for ' + target.provider + '; try --browser')
+  }
+  const lines = ['Open ' + authUrl, 'Enter code: ' + userCode]
+  if (!wait) {
+    const login = loginPayload(target, { status: 'started', authUrl, userCode })
+    return { text: json ? JSON.stringify(login) : lines.join('\n'), contentType: json ? 'application/json' : 'text/plain', login }
+  }
+  io.out.write(lines.join('\n') + '\n\n')
+  let interval = Math.max(Number(payload.intervalMs) || 5000, 1000)
+  const deadline = Date.now() + timeoutSec * 1000
+  while (Date.now() < deadline) {
+    await sleepImpl(interval)
+    const request = buildLoginPollRequest(payload.state, env)
+    const res = await fetchImpl(request.url, request.init)
+    const text = await res.text()
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + text.slice(0, 500))
+    const result = parseLoginResponse(text, request.url)
+    if (result.status === 'authorized') {
+      const summary = 'Signed in ' + target.provider + ' #' + target.index + (result.label ? ' (' + result.label + ')' : '')
+      return { text: summary, contentType: 'text/plain', login: loginPayload(target, { status: 'authorized', label: result.label || '' }) }
+    }
+    if (result.status === 'expired' || result.status === 'denied') throw new Error('device login ' + result.status + '; start again')
+    if (result.status === 'slow_down') interval += 5000
+  }
+  throw new Error('login timed out after ' + timeoutSec + 's; the code may have expired')
+}
+
+async function waitForBrowserLogin(payload, target, { env, fetchImpl, sleepImpl, io, timeoutSec, wait, json }) {
+  const authUrl = String(payload.url || '')
+  if (!authUrl) throw new Error('login did not return an authorization URL')
+  const lines = ['Open this URL to finish sign-in:', authUrl]
+  const headless = payload.headless || {}
+  if (headless.sshTunnelCommand) lines.push('Remote host? Forward the callback first: ' + headless.sshTunnelCommand)
+  if (!wait) {
+    const login = loginPayload(target, { status: 'started', authUrl })
+    return { text: json ? JSON.stringify(login) : lines.join('\n'), contentType: json ? 'application/json' : 'text/plain', login }
+  }
+  io.out.write(lines.join('\n') + '\n\n')
+  const statusRequest = buildLoginStatusRequest(env)
+  const deadline = Date.now() + timeoutSec * 1000
+  while (Date.now() < deadline) {
+    await sleepImpl(2000)
+    const res = await fetchImpl(statusRequest.url, statusRequest.init)
+    const text = await res.text()
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + text.slice(0, 500))
+    const status = parseLoginResponse(text, statusRequest.url)
+    if (loginConfigured(status, target.provider, target.index)) {
+      return {
+        text: 'Signed in ' + target.provider + ' #' + target.index,
+        contentType: 'text/plain',
+        login: loginPayload(target, { status: 'authorized' }),
+      }
+    }
+  }
+  throw new Error('login timed out after ' + timeoutSec + 's; finish sign-in in the browser and check with: dsh-subscriptions status')
 }
 
 export function doctorFailed(payload) {
@@ -204,9 +380,10 @@ export function buildSetRequest(options, configPayload, env = process.env) {
   }
 }
 
-export async function run(argv = process.argv.slice(2), env = process.env, fetchImpl = fetch) {
+export async function run(argv = process.argv.slice(2), env = process.env, fetchImpl = fetch, sleepImpl = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), io = { out: process.stdout }) {
   const options = parseArgs(argv)
   if (options.help) return { help: true }
+  if (options.command === 'login') return runLogin(options, env, fetchImpl, sleepImpl, io)
   if (options.command === 'tui') {
     const base = String(env.DSH_SUBS_URL || 'http://127.0.0.1:3080/dsh-subscriptions').replace(/\/$/, '')
     const headers = { Accept: 'application/json' }
@@ -319,7 +496,7 @@ async function main() {
   const options = parseArgs(argv)
   const result = await run(argv)
   if (result.help) {
-    process.stdout.write('Usage: dsh-subscriptions <status|usage|fast|config|set|sources|packs|vault|tui|doctor> [options]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  packs\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
+    process.stdout.write('Usage: dsh-subscriptions <status|login|usage|fast|config|set|sources|packs|vault|tui|doctor> [options]\n  login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec] [--json]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  packs\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
     return
   }
   if (result.tuiData && !options.once) { await runTui(result.tuiData); return }
@@ -327,7 +504,18 @@ async function main() {
   if (result.code) process.exitCode = result.code
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** Resolve symlinks so the npm/pnpm bin shim still starts main(). */
+export function isEntrypoint(entry, modulePath = fileURLToPath(import.meta.url)) {
+  if (!entry) return false
+  if (entry === modulePath) return true
+  try {
+    return realpathSync(entry) === realpathSync(modulePath)
+  } catch {
+    return false
+  }
+}
+
+if (isEntrypoint(process.argv[1])) {
   main().catch((err) => {
     process.stderr.write(String(err && err.message || err) + '\n')
     process.exitCode = 1

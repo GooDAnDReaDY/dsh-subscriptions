@@ -209,6 +209,7 @@ customVendors:
 ### ⌨️ CLI 与远程控制
 
 * **在终端查看状态与用量** — `dsh-subscriptions status`、`usage --csv`、`config`、`sources`、`packs` 和 `doctor` 无需打开浏览器即可读取正在运行的主机。
+* **在终端登录** — `dsh-subscriptions login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec]` 启动浏览器或设备码登录，打印链接或验证码，并等待 `/status` 报告账户已配置。`--json` 返回启动信息而不等待。
 * **脚本写入** — `fast <session>`、`set <path> <value>`、`vault snapshot|restore` 和 `packs add` 通过界面使用的同一套受信任设置路由修改状态。
 * **远程主机** — 将 `DSH_SUBS_URL` 指向目标主机并传入 `DSH_AUTH_TOKEN`；助手会以 Bearer 令牌发送。有效的令牌可以在没有浏览器 `Origin`/`Referer` 头的情况下执行写入，而显式的跨站浏览器请求仍会被拒绝。
 
@@ -239,6 +240,7 @@ customVendors:
   * **Power** — 全部控件，包括主动配额防护、时段规则、路由预设与工具策略。
   * 当前模式不展示的分组会说明它暂存了多少设置并指向 Power，因此不会显得无声损坏。无法识别的值回落到 Balanced，绝不回落到 Power。
 * **常用项都在卡片里** — 账号槽位、`autoLoopback`、`privacyMask`、配额组件、到期提醒、fast mode、详略程度、Ollama 回退、按供应商的工具白名单、传输计时与冷却和探测间隔。`settings.yaml` 只保留协议身份（OAuth client id、redirect URI、基础 URL 覆盖）与密钥。
+* **首次使用路径** — 空卡片提供三步向导（选择供应商 → 浏览器、设备码或导入本地 CLI → 验证），并显示连接检查结果。Overview、Dashboard 和 Accounts 的空状态指向同一组操作，而不是渲染空白表格；Overview 的健康栏可就地检查单个账户，显示延迟、剩余额度和释放的状态。设置搜索会报告匹配数、一键清除，并跳到第一个有命中的面板。
 * **可隐藏的加星链接** — 卡片底部的 `⭐ GitHub 加星` 快捷入口由 `showStarLink` 控制（默认开启）。隐藏只移除该链接，账号、轮换、额度和其他控件照常工作。
 * **输入框配额指示器 (`composerQuota`)** — 显示在模型切换器旁。模式：`off`、`percent`、`bar`（带绿/琥珀/红阈值的小条）与 `forecast`（按加权消耗速度估算续航；样本不足时显示 `calibrating…`，零消耗时显示 `no usage`）。本地 Ollama 或无活动账号时自动隐藏。
 * **SUBS 胶囊** — 会话标题栏中的 `SUBS (N)`，带池健康指示灯（最高用量低于 50% 为绿，50–90% 琥珀，90% 及以上为红，无连接为灰）。点击打开列出各账号冷却与配额的会话控制台。
@@ -282,6 +284,15 @@ dsh plugin --profile web add @goodandready/dsh-subscriptions
 
 > [!IMPORTANT]
 > 安装后重启 DSH Web UI（`systemctl --user restart dsh-web`），打开 **设置 → 插件 → 插件设置 → Subscriptions** 绑定账号。
+
+### 五分钟完成第一个订阅
+
+1. 打开 **设置 → 插件 → 插件设置 → Subscriptions**。
+2. 在空卡片上点击 **开始设置**，选择供应商。
+3. 选择浏览器登录、无界面主机的设备码，或 **导入本地 CLI 会话**。
+4. 点击 **验证连接**。结果会显示延迟以及释放的冷却或隔离状态；点击 **完成** 打开 Accounts。
+
+向导只在尚未配置任何账户时出现，Overview、Dashboard 和 Accounts 的空状态都会指回它。无浏览器的服务器可在终端执行：`dsh-subscriptions login <provider> --device`。
 
 ---
 

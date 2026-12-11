@@ -5,6 +5,31 @@ when the release is cut; keep them grouped by effect, not by commit.
 
 ---
 
+## [0.9.12] - 2026-12-11
+
+The first batch of the UX roadmap. An empty settings card now leads to a
+verified connection in five minutes, a failed check opens diagnostics in place,
+settings search is visible on every pane, and the same sign-in is available
+from the terminal.
+
+### Added
+- First-run onboarding wizard in the settings card: choose a provider, then
+  browser sign-in, device code or a local CLI import, then verify the connection
+  without leaving the modal (#1162).
+- Actionable empty states for Overview, Dashboard, Accounts, Vault snapshots and
+  Routing sources, with a smoke test, provider picker or snapshot action where a
+  blank table used to be (#1163).
+- Provider health strip on Overview: run the existing per-account check in
+  place, show latency, remaining quota and any released cooldown or quarantine,
+  and open the diagnostic wizard directly from a failed check (#1164).
+- Settings search now reports the match count, clears with one click and jumps
+  to the first pane that has a hit (#1165).
+- `dsh-subscriptions login <provider>` starts browser or device-code sign-in
+  from the terminal, prints the URL/code and waits for `/status` to report the
+  account as configured; `--json` returns the start payload (#1166).
+
+---
+
 ## [0.9.11] - 2026-12-09
 
 An audit release. It bounds every remaining upstream body read, gives the 0.9.9

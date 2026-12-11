@@ -2,7 +2,7 @@
 
 .dsub-settingsPage{max-width:980px;margin:0 auto;padding:8px 0 32px}.dsub-settingsPage .dsub-header-bar{position:sticky;top:0;z-index:20;background:var(--dsw-alias-bg-layer-2);padding:8px 0 12px}.dsub-settingsPage .dsub-wrap{gap:14px}
 
-.dsub-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.dsub-tab{appearance:none;font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:5px 12px}.dsub-tab:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-tertiary)}.dsub-tabActive{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground)}.dsub-wrap[data-tab=overview]>:not([data-pane=overview]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=accounts]>:not([data-pane=accounts]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=routing]>:not([data-pane=routing]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=models]>:not([data-pane=models]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=vault]>:not([data-pane=vault]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=notifications]>:not([data-pane=notifications]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap),.dsub-wrap[data-tab=advanced]>:not([data-pane=advanced]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap){display:none}
+.dsub-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.dsub-tab{appearance:none;font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:5px 12px}.dsub-tab:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-tertiary)}.dsub-tabActive{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground)}.dsub-wrap[data-tab=overview]>:not([data-pane=overview]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=accounts]>:not([data-pane=accounts]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=routing]>:not([data-pane=routing]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=models]>:not([data-pane=models]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=vault]>:not([data-pane=vault]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=notifications]>:not([data-pane=notifications]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar),.dsub-wrap[data-tab=advanced]>:not([data-pane=advanced]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar){display:none}
 
 .dsub-wrap[data-tab=overview]>[data-pane]:not([data-pane=overview]),.dsub-wrap[data-tab=accounts]>[data-pane]:not([data-pane=accounts]),.dsub-wrap[data-tab=routing]>[data-pane]:not([data-pane=routing]),.dsub-wrap[data-tab=models]>[data-pane]:not([data-pane=models]),.dsub-wrap[data-tab=vault]>[data-pane]:not([data-pane=vault]),.dsub-wrap[data-tab=notifications]>[data-pane]:not([data-pane=notifications]),.dsub-wrap[data-tab=advanced]>[data-pane]:not([data-pane=advanced]),.dsub-wrap[data-tab=overview] [data-pane]:not([data-pane=overview]),.dsub-wrap[data-tab=accounts] [data-pane]:not([data-pane=accounts]),.dsub-wrap[data-tab=routing] [data-pane]:not([data-pane=routing]),.dsub-wrap[data-tab=models] [data-pane]:not([data-pane=models]),.dsub-wrap[data-tab=vault] [data-pane]:not([data-pane=vault]),.dsub-wrap[data-tab=notifications] [data-pane]:not([data-pane=notifications]),.dsub-wrap[data-tab=advanced] [data-pane]:not([data-pane=advanced]),.dsub-wrap[data-tab=overview]>.dsub-block:not([data-pane]),.dsub-wrap[data-tab=accounts]>.dsub-block:not([data-pane]){display:none}
 
@@ -27,13 +27,32 @@
 .dsub-dash-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);padding:14px}
 .dsub-dash-kpi-val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .dsub-dash-kpi-lbl{font-size:12px;color:var(--dsw-alias-label-secondary);margin-top:2px}
-.dsub-wrap[data-tab=dashboard]>:not([data-pane=dashboard]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-search):not(.dsub-group[data-pane=accounts]){display:none}
+.dsub-wrap[data-tab=dashboard]>:not([data-pane=dashboard]):not(.dsub-header-bar):not(.dsub-tabs):not(.dsub-foot):not(.dsub-modalWrap):not(.dsub-searchBar):not(.dsub-search):not(.dsub-group[data-pane=accounts]){display:none}
 .dsub-wrap[data-tab=dashboard]>[data-pane]:not([data-pane=dashboard]){display:none}
 .dsub-wrap[data-tab=dashboard] [data-pane]:not([data-pane=dashboard]){display:none}
 .dsub-hidden{display:none!important}
-.dsub-search{display:block;width:100%;height:32px;margin:0 0 10px;padding:0 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-size:13px}
+.dsub-searchBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.dsub-searchHit{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,transparent);border-radius:6px}.dsub-search{display:block;flex:1 1 220px;width:auto;height:32px;margin:0;padding:0 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-size:13px}
 .dsub-onboard{margin:8px 0 0 18px;font-size:13px;line-height:1.9}
 .dsub-table-clean{width:100%;border-collapse:collapse;font-size:12.5px}
 .dsub-table-clean th{padding:8px 10px;text-align:left;border-bottom:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-weight:600}
 .dsub-table-clean td{padding:8px 10px;border-bottom:1px solid var(--dsw-alias-border-l3)}
 .dsub-table-clean tr:hover td{background:var(--dsw-alias-bg-layer-2)}
+
+/* #1162-#1165: onboarding wizard, empty states, health strip, search feedback */
+.dsub-empty{margin:10px 0;padding:16px 18px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-2);text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.dsub-emptyTitle{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsub-healthList{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.dsub-healthRow{align-items:center;gap:8px;flex-wrap:wrap}
+.dsub-healthName{font-weight:600;min-width:110px;color:var(--dsw-alias-label-primary)}
+.dsub-searchInfo{margin:0 0 10px}
+.dsub-wizardSteps{display:flex;gap:6px;margin:12px 0 4px}
+.dsub-wizardStep{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
+.dsub-wizardStepActive{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground)}
+.dsub-code{font-family:ui-monospace,monospace;font-size:15px;letter-spacing:2px;padding:2px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2)}
+/* #1162: first-run helper lives on Accounts but must also greet on Overview, the default tab. */
+.dsub-wrap[data-tab=overview] .dsub-onboarding{display:block!important}
+.dsub-wrap[data-tab=overview] .dsub-onboarding.dsub-hidden{display:none!important}
+/* Keep the active tab readable when the pointer rests on it; the hover rule otherwise wins. */
+.dsub-tabActive,.dsub-tabActive:hover{color:var(--dsw-alias-bg-layer-3)}
+/* #1163: the shared block wraps the dashboard group; keep the wrapper visible so the pane can render. */
+.dsub-wrap[data-tab=dashboard]>.dsub-block,.dsub-wrap[data-tab=routing]>.dsub-block{display:block!important}
