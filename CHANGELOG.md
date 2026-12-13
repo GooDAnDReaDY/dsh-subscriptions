@@ -1,4 +1,17 @@
 ## [Unreleased]
+## 0.9.17 (2026-12-13)
+
+- Add: module size policy in `docs/design/DESIGN.md` and a mechanical guard `scripts/check-module-size.mjs` in `npm test` and CI ? 800-line default, explicit ceilings for `lib/client.js` (3000) and `lib/client.accounts.js` (1000) (#1202).
+- Changed: `.ua/` analyzer cache is ignored explicitly, so it can never enter the product tree (#1201).
+- Changed: duplicate PR #1200 and its equivalent `fix/e2` branch were closed and removed after proving the tree matches `main` (#1201).
+
+## 0.9.16 (2026-12-12)
+
+- Fix:  теперь покрывает предрелизы 0.3 явно (`>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`). Прежний диапазон не включал `0.3.0-rc.1` по правилам semver для prerelease, из-за чего загрузчик dsh 0.3.0-rc.1 отсекал бандл.
+
+## 0.9.15 (2026-12-12)
+
+- Compat: диапазоны совместимости с ядром расширены до `>=0.2.1-rc.2 <0.4.0-0`, пиры `@deepseek-ai/dsh-*` — `>=0.3.0-alpha.1 <0.4.0-0`. Проверено установкой в чистый профиль dsh 0.3.0-alpha.1.
 
 Work in progress for the next release. Entries move to a versioned section
 when the release is cut; keep them grouped by effect, not by commit.

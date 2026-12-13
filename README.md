@@ -505,7 +505,7 @@ The plugin registers 62 exact routes on the DSH web server. This table is genera
 
 ## 🖼️ Visual verification
 
-![The Custom provider wizard at v0.9.14, shown in Dark and Light: template picker, base URL, auth style and model list for an OpenAI-compatible provider](media/visual-verification.png)
+![The Custom provider wizard at v0.9.16, shown in Dark and Light: template picker, base URL, auth style and model list for an OpenAI-compatible provider](media/visual-verification.png)
 
 Screenshot of the real plugin page from the isolated test profile: DSH serves this
 package as `v0.9.7`, the component reports `Running`, and its settings surface is
