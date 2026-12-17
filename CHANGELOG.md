@@ -1,15 +1,41 @@
 ## [Unreleased]
-## 0.9.17 (2026-12-13)
+
+## [0.9.18] - 2026-12-17
+
+The audit-hardening release: corrected analytics and routing estimates,
+validated advanced configuration at load, carried session identity through
+fallbacks, and repaired the release gate itself.
+
+- Fix: release-check and the release-note generators now share the bracketed
+  CHANGELOG heading format; 0.9.15–0.9.17 headings were normalized (#1204).
+- Fix: the weekly report prices only configured accounts, so unconfigured slots
+  no longer inflate subscription cost or distort ROI (#1205).
+- Fix: task routing estimates hydrated base64 images as images instead of text
+  tokens, so vision requests no longer fail the context check (#1206).
+- Fix: `taskRouting`, `modelEquivalents` and `budgets` are validated when the
+  config loads or is saved; malformed values fail with a named field instead of
+  at request time (#1207, #1214).
+- Fix: cascade, Ollama and subscription history entries carry `sessionId`, so
+  session budgets see fallback and proxied usage (#1208).
+- Fix: task-shape detection runs only when `taskRouting` is `warn` or `strict`
+  (#1209).
+- Fix: semver is pinned to 7.8.6 to clear GHSA-rfgr-cjwv-66j6 in the dev tree
+  (#1210).
+- Fix: the settings card no longer stays on "Loading settings" with an advanced
+  routing policy; the visual-verification screenshot was refreshed for 0.9.18
+  (#1214).
+
+## [0.9.17] - 2026-12-13
 
 - Add: module size policy in `docs/design/DESIGN.md` and a mechanical guard `scripts/check-module-size.mjs` in `npm test` and CI ? 800-line default, explicit ceilings for `lib/client.js` (3000) and `lib/client.accounts.js` (1000) (#1202).
 - Changed: `.ua/` analyzer cache is ignored explicitly, so it can never enter the product tree (#1201).
 - Changed: duplicate PR #1200 and its equivalent `fix/e2` branch were closed and removed after proving the tree matches `main` (#1201).
 
-## 0.9.16 (2026-12-12)
+## [0.9.16] - 2026-12-12
 
 - Fix:  теперь покрывает предрелизы 0.3 явно (`>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`). Прежний диапазон не включал `0.3.0-rc.1` по правилам semver для prerelease, из-за чего загрузчик dsh 0.3.0-rc.1 отсекал бандл.
 
-## 0.9.15 (2026-12-12)
+## [0.9.15] - 2026-12-12
 
 - Compat: диапазоны совместимости с ядром расширены до `>=0.2.1-rc.2 <0.4.0-0`, пиры `@deepseek-ai/dsh-*` — `>=0.3.0-alpha.1 <0.4.0-0`. Проверено установкой в чистый профиль dsh 0.3.0-alpha.1.
 

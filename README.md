@@ -248,7 +248,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 
 * **Status and usage from the shell** — `dsh-subscriptions status`, `usage --csv`, `config`, `sources`, `packs` and `doctor` read the running host without opening a browser.
 * **Sign in from the shell** — `dsh-subscriptions login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec]` starts browser or device-code sign-in, prints the URL or code, and waits until `/status` reports the account as configured. `--json` returns the start payload instead of waiting.
-* **Weekly value report from the shell** — `dsh-subscriptions report [--json]` prints the same seven-day requests, tokens, API-equivalent value, ROI and fallback count as the Insights pane. `weeklyDigest` can also push it to the configured webhook once a week.
+* **Weekly value report from the shell** — `dsh-subscriptions report [--json]` prints the same seven-day requests, tokens, API-equivalent value, ROI and fallback count as the Insights pane. Cost and ROI include configured accounts only, so an empty slot does not look like a paid subscription. `weeklyDigest` can also push it to the configured webhook once a week.
 * **Provider catalog from the shell** — `dsh-subscriptions packs catalog [--json]` lists the starter templates used by the custom-provider wizard.
 * **Writes from scripts** — `fast <session>`, `set <path> <value>`, `vault snapshot|restore` and `packs add` change state through the same trusted settings routes the UI uses.
 * **Remote hosts** — point `DSH_SUBS_URL` at the host and pass `DSH_AUTH_TOKEN`; the helper sends it as a Bearer token. A valid token is accepted for writes without browser `Origin`/`Referer` headers, while explicit cross-site browser requests stay rejected.
@@ -411,7 +411,7 @@ budgets:
     dailyCost: 12
 ```
 
-`taskRouting: strict` drops accounts that cannot serve the request (vision, tools or the estimated context) and fails with `NO_COMPATIBLE_ACCOUNT` when none can. `warn` filters only when a compatible account exists. `modelEquivalents` is consulted before the built-in family heuristic; an unmapped model keeps the old behaviour. `budgets` are checked against request history before the upstream call; an exceeded limit returns `BUDGET_EXCEEDED` (HTTP 402) and is not retried as a rate limit.
+`taskRouting: strict` drops accounts that cannot serve the request (vision, tools or the estimated context) and fails with `NO_COMPATIBLE_ACCOUNT` when none can. `warn` filters only when a compatible account exists. `modelEquivalents` is consulted before the built-in family heuristic; an unmapped model keeps the old behaviour. `budgets` are checked against request history before the upstream call; an exceeded limit returns `BUDGET_EXCEEDED` (HTTP 402) and is not retried as a rate limit, and `0` disables a particular limit. All three settings are validated when the config loads: an unknown `taskRouting` value, a malformed equivalence graph or a negative budget is rejected instead of being silently ignored.
 
 ---
 
@@ -505,7 +505,7 @@ The plugin registers 62 exact routes on the DSH web server. This table is genera
 
 ## 🖼️ Visual verification
 
-![The Custom provider wizard at v0.9.16, shown in Dark and Light: template picker, base URL, auth style and model list for an OpenAI-compatible provider](media/visual-verification.png)
+![The Subscriptions settings card at v0.9.18 in Dark: host status, connected accounts, the Insights tab and the seven-day value report](media/visual-verification.png)
 
 Screenshot of the real plugin page from the isolated test profile: DSH serves this
 package as `v0.9.7`, the component reports `Running`, and its settings surface is
