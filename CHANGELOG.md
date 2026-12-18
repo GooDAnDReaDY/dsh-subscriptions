@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+## [0.9.19] - 2026-12-18
+
+Streaming correctness release: reasoning, visible text and tool calls no longer
+share block indices, and CI no longer races on act's action checkout cache.
+
+- Fix: OpenAI, Google and Anthropic streams now allocate disjoint block indices
+  for reasoning, visible text and tool calls, so tool calls are not dropped and
+  visible text is not merged into reasoning. Truncated single-block streams
+  report `INCOMPLETE`, reasoning no longer triggers the soft-failure sentinel or
+  replays as visible history, and a stream that started cannot be retried into
+  the same block indices (#1220, GitHub #41).
+- CI: dependent test jobs run sequentially (`quality → node22 → host-cohort →
+  parallel`) so they cannot corrupt the shared act action cache (#1227).
+
 ## [0.9.18] - 2026-12-17
 
 The audit-hardening release: corrected analytics and routing estimates,
