@@ -204,7 +204,7 @@ customVendors:
 * **设备码登录** — 完全无浏览器的机器上请求短码，在任意设备打开验证页，插件自动完成 PKCE 交换。支持 Codex 与 Grok（RFC 8628）。
 * **无头粘贴回退** — 回环与设备码都不可用时，把重定向 URL 或授权码粘贴进账号卡片。
 * **导入已有会话** — 发现机器上已有的凭据（供应商 CLI 配置、GitHub CLI `hosts.yml`、Windows 凭据管理器），无需重新登录。
-* **AWS Kiro SSO 导入** — 读取 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。
+* **AWS Kiro SSO 导入** — 读取 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。Kiro 没有通用浏览器 OAuth：请使用 **Import local session**，Connect 操作会提示该路径，而不是打开无效页面。
 * **可靠刷新** — 导入的 CLI 会话持续刷新，不会一小时后失效；缺失或错误的客户端密钥会明确指出，而不是淹没在泛泛的 `400` 里。
 * **桌面端支持** — 应用方案（`dsh-app://`）可通过主机相等性检查，同时回环套接字校验与默认拒绝的跨站保护依然生效。
 

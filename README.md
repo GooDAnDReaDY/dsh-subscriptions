@@ -242,7 +242,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Device code login** — on a fully headless machine, request a short user code, open the verification page on any device, and the plugin completes the PKCE exchange. Supported for Codex and Grok (RFC 8628).
 * **Headless paste fallback** — paste the redirected callback URL or the authorization code into the account card when neither loopback nor device flow is available.
 * **Importing existing sessions** — discover credentials already on the machine (vendor CLI config files, GitHub CLI `hosts.yml`, Windows Credential Manager) instead of signing in again.
-* **AWS Kiro SSO import** — reads the Kiro IDE token, split AWS SSO cache files and the `kiro-cli` SQLite store, including the client registration and profile ARN. Enterprise sessions refresh through AWS SSO OIDC, and a Kiro re-login is picked up automatically on the next refresh.
+* **AWS Kiro SSO import** — reads the Kiro IDE token, split AWS SSO cache files and the `kiro-cli` SQLite store, including the client registration and profile ARN. Enterprise sessions refresh through AWS SSO OIDC, and a Kiro re-login is picked up automatically on the next refresh. Kiro has no generic browser OAuth: use **Import local session**; the Connect action reports that path instead of opening a dead page.
 * **Resilient refresh** — imported CLI sessions keep refreshing instead of dying after an hour, and a missing or invalid client credential is reported by name rather than as a generic upstream `400`.
 * **Desktop app support** — non-HTTP app schemes (`dsh-app://`) get through the web-only host equality check while loopback socket verification and fail-closed cross-site protection stay in force.
 

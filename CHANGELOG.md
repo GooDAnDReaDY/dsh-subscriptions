@@ -1,5 +1,24 @@
 ## [Unreleased]
 
+## [0.9.24] - 2026-12-18
+
+Kiro native hardening release: stream errors, account rotation, region safety
+and SSO registration matching.
+
+- Fix: the AWS EventStream `error` member (`:event-type: error`) raises a
+  `KiroEventError` instead of being ignored and ending as a successful finish
+  (#1240).
+- Fix: throttling/quota/auth/server Kiro exceptions map to 429/402/401/500/502,
+  so account rotation and cooldown use the correct class (#1241).
+- Fix: SSO and service regions are validated before hostname construction; an
+  injected `serviceRegion` cannot redirect a bearer token to another host
+  (#1242).
+- Fix: split AWS SSO cache registration is selected by `clientIdHash`/`clientId`;
+  a multi-account cache no longer mixes in another account's client secret
+  (#1243).
+- Fix: Kiro browser OAuth is rejected with an actionable Import local session
+  message instead of opening a dead page (#1244).
+
 ## [0.9.23] - 2026-12-18
 
 Native Kiro release: AWS SSO OIDC, CodeWhisperer EventStream, kiro-cli import
