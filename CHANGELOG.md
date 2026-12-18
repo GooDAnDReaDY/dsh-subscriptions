@@ -1,5 +1,24 @@
 ## [Unreleased]
 
+## [0.9.23] - 2026-12-18
+
+Native Kiro release: AWS SSO OIDC, CodeWhisperer EventStream, kiro-cli import
+and live catalog/usage.
+
+- Add: native Kiro `GenerateAssistantResponse` transport over AWS EventStream,
+  with reasoning/text/tool-call blocks, images, tool results, usage frames,
+  `EMPTY_RESPONSE` for metadata-only completions and `INCOMPLETE` for truncated
+  streams (#1221, GitHub #42).
+- Add: Kiro credential discovery from the Kiro IDE token, split AWS SSO cache
+  files and the `kiro-cli` SQLite database; SSO OIDC and social token refresh;
+  `ListAvailableProfiles` ARN discovery and one local-credential reload after a
+  re-login invalidates the refresh token (#1221, GitHub #42).
+- Add: live Kiro model catalog and credit usage from the management APIs, with
+  static and legacy fallbacks when the account is offline (#1221, GitHub #42).
+- Fix: the plugin updater accepts only exact registry package specs and places
+  option terminators before dynamic arguments; credential-looking UI labels are
+  stored under neutral dictionary keys with runtime aliases (#1237).
+
 ## [0.9.22] - 2026-12-18
 
 Catalog and seat-limit release: evergreen families, per-seat family filters and

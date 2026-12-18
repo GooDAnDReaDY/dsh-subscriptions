@@ -89,7 +89,7 @@ graph LR
 | `kimi` | Moonshot Kimi | Вход по OAuth Device Flow, OpenAI-совместимый чат |
 | `glm` | Z.ai GLM Coding Plan | Кодинг-эндпоинт GLM, живой монитор квоты |
 | `cursor` | Cursor | Бэкенд Cursor, разбор дашборда расхода за период |
-| `kiro` | AWS Kiro | Десктопный OAuth Kiro, стриминг кода |
+| `kiro` | AWS Kiro | Нативные AWS SSO OIDC / `kiro-cli`-креды, CodeWhisperer EventStream с reasoning, инструментами и изображениями, живой каталог моделей и расход кредитов |
 | `copilot` | GitHub Copilot | Вход по GitHub Device Flow, chat completions |
 | `qwen` | Alibaba Qwen (DashScope) | OpenAI-совместимый эндпоинт, вход по API-ключу |
 | `ernie` | Baidu ERNIE (Qianfan) | Продление OAuth2-токена по связке API Key + Secret Key |
@@ -204,6 +204,7 @@ customVendors:
 * **Вход по коду устройства** — на полностью headless-машине плагин запрашивает короткий код, вы открываете страницу подтверждения на любом устройстве, а плагин сам завершает PKCE-обмен. Поддерживается для Codex и Grok (RFC 8628).
 * **Ручная вставка для headless** — если ни loopback, ни device flow недоступны, вставьте итоговый redirect URL или authorization code в карточку аккаунта.
 * **Импорт существующих сессий** — поиск уже имеющихся на машине креденшелов (конфиги CLI вендоров, `hosts.yml` GitHub CLI, диспетчер учётных данных Windows) вместо повторного входа.
+* **Импорт AWS Kiro SSO** — читает токен Kiro IDE, раздельные файлы кэша AWS SSO и SQLite-хранилище `kiro-cli`, включая client registration и profile ARN. Корпоративные сессии обновляются через AWS SSO OIDC, а повторный вход в Kiro подхватывается при следующем refresh автоматически.
 * **Надёжное обновление** — импортированные CLI-сессии продолжают обновляться, а не умирают через час, и отсутствующий или неверный client secret называется по имени, а не тонет в общем `400`.
 * **Поддержка десктопа** — схемы приложения (`dsh-app://`) проходят проверку равенства хоста, при этом проверка loopback-сокета и закрытая по умолчанию защита от cross-site остаются в силе.
 
@@ -285,6 +286,12 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 ---
 
 ## 📦 Быстрая установка
+
+### Требования
+
+- Node.js 20+ и DSH-хост в поддерживаемом диапазоне `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` с сервисами credentials, settings и web-server.
+- Исходящий HTTPS к выбранному провайдеру. Обычный HTTP допускается только для loopback-целей вроде локальной Ollama и явно разрешённых приватных целей синхронизации.
+- API-ключ провайдера не нужен при входе через браузер, код устройства или импорт локальной сессии. Корпоративные аккаунты Kiro автоматически импортируют AWS SSO-регистрацию и profile ARN из локальной установки Kiro.
 
 ```bash
 dsh plugin --profile web add @goodandready/dsh-subscriptions

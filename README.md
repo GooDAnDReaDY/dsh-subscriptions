@@ -89,7 +89,7 @@ graph LR
 | `kimi` | Moonshot Kimi | OAuth Device Flow login, OpenAI-compatible chat |
 | `glm` | Z.ai GLM Coding Plan | GLM coding endpoint, live quota monitor |
 | `cursor` | Cursor | Cursor backend, billing-period usage dashboard parsing |
-| `kiro` | AWS Kiro | Kiro desktop OAuth, streaming code assistance |
+| `kiro` | AWS Kiro | Native AWS SSO OIDC / `kiro-cli` credentials, CodeWhisperer EventStream with reasoning, tools and images, live model catalog and credit usage |
 | `copilot` | GitHub Copilot | GitHub Device Flow login, Copilot chat completions |
 | `qwen` | Alibaba Qwen (DashScope) | OpenAI-compatible endpoint, API key auth |
 | `ernie` | Baidu ERNIE (Qianfan) | OAuth2 token refresh via API Key + Secret Key, Wenxinworkshop chat |
@@ -242,6 +242,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Device code login** — on a fully headless machine, request a short user code, open the verification page on any device, and the plugin completes the PKCE exchange. Supported for Codex and Grok (RFC 8628).
 * **Headless paste fallback** — paste the redirected callback URL or the authorization code into the account card when neither loopback nor device flow is available.
 * **Importing existing sessions** — discover credentials already on the machine (vendor CLI config files, GitHub CLI `hosts.yml`, Windows Credential Manager) instead of signing in again.
+* **AWS Kiro SSO import** — reads the Kiro IDE token, split AWS SSO cache files and the `kiro-cli` SQLite store, including the client registration and profile ARN. Enterprise sessions refresh through AWS SSO OIDC, and a Kiro re-login is picked up automatically on the next refresh.
 * **Resilient refresh** — imported CLI sessions keep refreshing instead of dying after an hour, and a missing or invalid client credential is reported by name rather than as a generic upstream `400`.
 * **Desktop app support** — non-HTTP app schemes (`dsh-app://`) get through the web-only host equality check while loopback socket verification and fail-closed cross-site protection stay in force.
 
@@ -323,6 +324,12 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 ---
 
 ## 📦 Quick Installation
+
+### Requirements
+
+- Node.js 20+ and a DSH host in the supported range `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` that provides the credentials, settings and web-server services.
+- Outbound HTTPS access to the selected vendor. Plain HTTP is accepted only for loopback targets such as local Ollama and explicitly allowed private sync destinations.
+- No vendor API key is needed for browser, device-code or local-session import. Enterprise Kiro accounts import their AWS SSO registration and profile ARN automatically from the local Kiro installation.
 
 ```bash
 dsh plugin --profile web add @goodandready/dsh-subscriptions

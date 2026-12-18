@@ -89,7 +89,7 @@ graph LR
 | `kimi` | Moonshot Kimi | OAuth Device Flow 登录、OpenAI 兼容聊天 |
 | `glm` | Z.ai GLM Coding Plan | GLM 编码端点、实时配额监控 |
 | `cursor` | Cursor | Cursor 后端、用量面板解析 |
-| `kiro` | AWS Kiro | Kiro 桌面 OAuth、流式输出 |
+| `kiro` | AWS Kiro | 原生 AWS SSO OIDC / `kiro-cli` 凭据、CodeWhisperer EventStream（推理、工具与图片）、实时模型目录与额度用量 |
 | `copilot` | GitHub Copilot | GitHub Device Flow 登录、聊天补全 |
 | `qwen` | 阿里 Qwen（DashScope） | OpenAI 兼容端点、API Key 认证 |
 | `ernie` | 百度 ERNIE（千帆） | OAuth2 令牌刷新（API Key + Secret Key） |
@@ -204,6 +204,7 @@ customVendors:
 * **设备码登录** — 完全无浏览器的机器上请求短码，在任意设备打开验证页，插件自动完成 PKCE 交换。支持 Codex 与 Grok（RFC 8628）。
 * **无头粘贴回退** — 回环与设备码都不可用时，把重定向 URL 或授权码粘贴进账号卡片。
 * **导入已有会话** — 发现机器上已有的凭据（供应商 CLI 配置、GitHub CLI `hosts.yml`、Windows 凭据管理器），无需重新登录。
+* **AWS Kiro SSO 导入** — 读取 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。
 * **可靠刷新** — 导入的 CLI 会话持续刷新，不会一小时后失效；缺失或错误的客户端密钥会明确指出，而不是淹没在泛泛的 `400` 里。
 * **桌面端支持** — 应用方案（`dsh-app://`）可通过主机相等性检查，同时回环套接字校验与默认拒绝的跨站保护依然生效。
 
@@ -285,6 +286,12 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 ---
 
 ## 📦 安装指南
+
+### 运行要求
+
+- Node.js 20+，以及处于受支持范围 `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` 的 DSH 主机（提供 credentials、settings 和 web-server 服务）。
+- 可访问所选供应商的 HTTPS 出站网络。普通 HTTP 仅允许回环目标（如本地 Ollama）和明确允许的私有同步目标。
+- 浏览器登录、设备码或本地会话导入都不需要供应商 API Key。企业版 Kiro 账号会从本地 Kiro 安装中自动导入 AWS SSO 注册与 profile ARN。
 
 ```bash
 dsh plugin --profile web add @goodandready/dsh-subscriptions
