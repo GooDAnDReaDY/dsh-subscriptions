@@ -1,5 +1,23 @@
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-18
+
+Credential lifecycle and account-control release: Claude Keychain sync,
+account enable switches, and normalized reasoning metadata.
+
+- Fix: Claude macOS Keychain sync unwraps the nested `claudeAiOauth` wrapper,
+  tries the OS username account first, and preserves sibling keys on write;
+  pasted access-only/refresh-only Claude OAuth tokens no longer corrupt the
+  refresh token; successful probes release automatic quarantines; legacy
+  `SESSION_REVOKED` is recognized alongside `TOKEN_REVOKED` (#1222, GitHub #43).
+- Add: per-account `enabled` toggle. Disabled accounts keep credentials and
+  settings but are skipped for routing, probes, usage refresh and model refresh;
+  adapter sync emits `llm/models-updated` so the picker refreshes immediately
+  (#1223, GitHub #44).
+- Fix: reasoning metadata is normalized in `resolveModel`; catalog lookup is
+  case-insensitive, Claude version-first/dot ids resolve, and GPT-5.2+/GPT-6
+  advertise `xhigh` (#1225, GitHub #46).
+
 ## [0.9.19] - 2026-12-18
 
 Streaming correctness release: reasoning, visible text and tool calls no longer

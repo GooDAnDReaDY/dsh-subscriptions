@@ -177,6 +177,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 ### 🔄 Multi-account rotation, cooldowns and quota
 
 * **Multi-account pooling** — attach several accounts per vendor (`CODEX_OAUTH_1`, `CODEX_OAUTH_2`, …) and keep them in one pool.
+* **Per-account enable switch** — disable one account without deleting its credentials or settings. Disabled accounts are skipped for routing, background probes, usage refresh and model refresh, while the toggle stays part of the saved slot config.
 * **Automatic 429 failover** — when an account hits a rate limit (`429`, `RATE_LIMIT`, `QUOTA_EXCEEDED`), traffic fails over to the next healthy account immediately.
 * **Preemptive quota switching (`switchAtRemaining`)** — rotate to the next account before the current one reaches zero, when its window reset is still far away.
 * **Dynamic cooldown calculation** — upstream headers (`Retry-After`, `x-ratelimit-reset`, ISO dates, epoch timestamps) decide when an account comes back, so it is restored when the window resets instead of after a fixed guess.
@@ -505,7 +506,7 @@ The plugin registers 62 exact routes on the DSH web server. This table is genera
 
 ## 🖼️ Visual verification
 
-![The Subscriptions settings card at v0.9.18 in Dark: host status, connected accounts, the Insights tab and the seven-day value report](media/visual-verification.png)
+![The Subscriptions settings card at v0.9.20 in Dark: host status, connected accounts and the per-account Enabled switch in the advanced slot settings](media/visual-verification.png)
 
 Screenshot of the real plugin page from the isolated test profile: DSH serves this
 package as `v0.9.7`, the component reports `Running`, and its settings surface is
