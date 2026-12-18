@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+## [0.9.21] - 2026-12-18
+
+Routing release: optional account-isolated provider routes and explicit-target
+selection semantics.
+
+- Add: optional account-isolated provider routes (`accountRoutes: true`). The
+  first enabled seat keeps `<vendor>`, additional seats use
+  `<vendor>-account-<index>`, and every isolated request is pinned with
+  `onlyRef`. Models are filtered to the seat's last-known catalog
+  (#1224, GitHub #45).
+- Fix: an explicit single-account route (`onlyRef`) is no longer blocked by
+  `poolEnabled: false` or a `poolModels` allowlist; both remain in force for
+  automatic pool selection (#1224, GitHub #45).
+
 ## [0.9.20] - 2026-12-18
 
 Credential lifecycle and account-control release: Claude Keychain sync,
