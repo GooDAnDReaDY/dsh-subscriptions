@@ -1,5 +1,18 @@
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-18
+
+Catalog and seat-limit release: evergreen families, per-seat family filters and
+context/output overrides.
+
+- Add: evergreen model-family grouping in the picker: dated snapshots collapse
+  to the newest member of each family, while `resolveModel` still searches the
+  full catalog so old session ids resolve (#1224, GitHub #45).
+- Add: per-account `enabledFamilies` restricts a seat's picker/routing to chosen
+  families; `modelLimits` applies context/output overrides per exact model or
+  family, and live `maxOutputTokens` is passed through `resolveModel` (#1224,
+  GitHub #45).
+
 ## [0.9.21] - 2026-12-18
 
 Routing release: optional account-isolated provider routes and explicit-target

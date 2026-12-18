@@ -179,6 +179,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Multi-account pooling** — attach several accounts per vendor (`CODEX_OAUTH_1`, `CODEX_OAUTH_2`, …) and keep them in one pool.
 * **Per-account enable switch** — disable one account without deleting its credentials or settings. Disabled accounts are skipped for routing, background probes, usage refresh and model refresh, while the toggle stays part of the saved slot config.
 * **Account-isolated routes (`accountRoutes: true`)** — the first enabled seat keeps `<vendor>`, additional seats become `<vendor>-account-<index>`, and each isolated request is pinned with `onlyRef`; the picker is filtered to that seat's last-known model catalog.
+* **Evergreen families and seat limits** — dated snapshots collapse to the newest member of each model family in the picker, while old session ids still resolve; per-slot `enabledFamilies` narrows a seat, and `modelLimits` applies context/output overrides by exact model or family.
 * **Automatic 429 failover** — when an account hits a rate limit (`429`, `RATE_LIMIT`, `QUOTA_EXCEEDED`), traffic fails over to the next healthy account immediately.
 * **Preemptive quota switching (`switchAtRemaining`)** — rotate to the next account before the current one reaches zero, when its window reset is still far away.
 * **Dynamic cooldown calculation** — upstream headers (`Retry-After`, `x-ratelimit-reset`, ISO dates, epoch timestamps) decide when an account comes back, so it is restored when the window resets instead of after a fixed guess.
