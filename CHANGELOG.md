@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [0.9.25] - 2026-12-19
+
+- DSH 0.3 Desktop (#1247): write routes accept loopback requests carrying the `dsh-desktop-session` cookie (host-verified cookie, same as legacy dsh-auth path).
+- DSH 0.3 routes (#1248): metrics and client.css declare explicit `auth: anonymous` with their own loopback guards.
+- Hygiene (#1249): replaced silent void-catch blocks with ignoreError logging.
+
 ## [0.9.24] - 2026-12-18
 
 Kiro native hardening release: stream errors, account rotation, region safety
