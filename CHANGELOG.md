@@ -1,5 +1,33 @@
 ## [Unreleased]
 
+## [0.9.26] - 2026-12-23
+
+Routing intelligence release: Kiro device login, provider incident breaker and
+cache-aware sticky metrics.
+
+### Added
+
+- Kiro AWS SSO device login: register an OIDC client, enter the one-time code
+  at the AWS portal, and persist `clientId`/`clientSecret`/`profileArn` for
+  native refresh. `kiroSsoRegion` and `kiroStartUrl` cover Builder ID and IAM
+  Identity Center portals.
+- Provider incident radar: a provider-wide breaker opens only on upstream
+  5xx/overload evidence from multiple accounts, then falls through to the
+  existing cascade/Ollama fallback and half-opens after cooldown.
+- Cache-aware sticky metrics: normalized per-attempt cache samples, model
+  lineage reset, cache hit rate and saved tokens in `/status` and `/metrics`;
+  `session_id`/`conversationId` now share the same pin, and a mid-stream error
+  releases it.
+
+### Fixed
+
+- Kiro device login sends the fixed AWS OIDC issuer, recognizes the
+  `SlowDownException` header and merges the re-login blob while clearing stale
+  refresh/quarantine state.
+- A pinned session respects VIP/tag policy and resets its cache lineage when
+  `touchSessionPin` sees a model change.
+- Non-stream proxy requests now use the same session pin and prompt-cache TTL.
+
 ## [0.9.25] - 2026-12-19
 
 - DSH 0.3 Desktop (#1247): write routes accept loopback requests carrying the `dsh-desktop-session` cookie (host-verified cookie, same as legacy dsh-auth path).

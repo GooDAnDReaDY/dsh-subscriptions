@@ -161,6 +161,8 @@ customVendors:
 * **无缝本地回退 (`ollamaFallback`)** — 某供应商所有账号耗尽或不可达、且尚未输出任何内容时，对话自动切到本地模型（`ollamaFallbackModel` 或 `/api/tags` 首个模型），并记入请求历史（`kind: fallback`）。
 * **本地 Ollama 网关** — 本地 Ollama 可达时（`ollamaBaseUrl`，默认 `http://127.0.0.1:11434`）自动出现在原生模型选择器中（模型来自 `/api/tags`），无需密钥，断网也能用。
 * **流式自愈** — SSE 空闲超时、空响应检测与带账号轮换的短暂重试，避免连接卡死毁掉整轮对话。
+* **供应商事故雷达** — 同一供应商的多个账号在短窗口内出现上游 5xx/过载错误时，暂时暂停该供应商并走现有 cascade/Ollama 回退；单个账号的 401/402/429 仍按普通冷却处理。
+* **缓存感知粘性会话** — 会话在配置的 prompt-cache TTL 内保持同一账号和模型，之后可迁移；流中途失败会立即解除绑定。`/status`、`/metrics` 和诊断会显示活跃绑定、缓存命中率与节省的 cache-read token。
 * **主动令牌心跳** — 在过期**之前**后台刷新，使间隔后的首个请求不必额外等待。
 * **强制超时** — 供应商探测与配额查询带显式中断计时器，故障期间挂死的套接字不会拖住整个池。
 * **结构化错误处理** — 没有空 `catch`：每个被忽略的失败都经 `bestEffort` 进入诊断缓冲，不会无声消失。
@@ -204,7 +206,7 @@ customVendors:
 * **设备码登录** — 完全无浏览器的机器上请求短码，在任意设备打开验证页，插件自动完成 PKCE 交换。支持 Codex 与 Grok（RFC 8628）。
 * **无头粘贴回退** — 回环与设备码都不可用时，把重定向 URL 或授权码粘贴进账号卡片。
 * **导入已有会话** — 发现机器上已有的凭据（供应商 CLI 配置、GitHub CLI `hosts.yml`、Windows 凭据管理器），无需重新登录。
-* **AWS Kiro SSO 导入** — 读取 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。Kiro 没有通用浏览器 OAuth：请使用 **Import local session**，Connect 操作会提示该路径，而不是打开无效页面。
+* **AWS Kiro SSO 登录** — 通过 AWS SSO device flow 登录（Builder ID 或 IAM Identity Center 门户），或导入 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。Kiro 不使用浏览器 OAuth。使用 IAM Identity Center 门户时，请在 `settings.yaml` 中设置 `kiroStartUrl`；Builder ID 默认使用 `https://view.awsapps.com/start`。
 * **可靠刷新** — 导入的 CLI 会话持续刷新，不会一小时后失效；缺失或错误的客户端密钥会明确指出，而不是淹没在泛泛的 `400` 里。
 * **桌面端支持** — 应用方案（`dsh-app://`）可通过主机相等性检查，同时回环套接字校验与默认拒绝的跨站保护依然生效。
 
