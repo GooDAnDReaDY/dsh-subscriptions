@@ -227,7 +227,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 ### 🔒 Credentials, privacy and proxies
 
 * **Zero token leakage** — OAuth tokens are never returned over HTTP or rendered in the UI. The card receives masked labels, connection health and quota bars only.
-* **Host-managed storage** — tokens live in the host credentials store (`$DSH_HOME/.credentials.yaml`), encrypted by the host service and optionally sealed with a master key.
+* **Host-managed storage** — tokens live in the host credentials store (`$DSH_HOME/.credentials.yaml`). Whether the host provider encrypts that file is host-specific; set a plugin `masterKey` (or `DSH_SUBSCRIPTIONS_MASTER_KEY`) to seal saved credentials with the plugin's own AES-256-GCM layer. The accounts tab states the protection mode before the first save, and each saved account shows a lock badge only when the stored value is actually encrypted.
 * **Privacy masking (`privacyMask`)** — one toggle masks personal data across the entire UI: emails render as `j***n@example.com` in account lists, status labels and check results. Masking happens server-side, so labels never leak through API responses either, and the stored data is never overwritten.
 * **Per-account HTTP/SOCKS proxy (`proxyUrl`)** — every slot accepts its own `http://`, `https://` or `socks5://[user:pass@]host:port`. OAuth refresh, vendor checks and model requests for that account all go through it. Empty means direct.
 * **One-click proxy check** — a real request to the vendor base URL through the configured proxy, reporting round-trip latency or the failure reason.
@@ -244,7 +244,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Device code login** — on a fully headless machine, request a short user code, open the verification page on any device, and the plugin completes the PKCE exchange. Supported for Codex and Grok (RFC 8628).
 * **Headless paste fallback** — paste the redirected callback URL or the authorization code into the account card when neither loopback nor device flow is available.
 * **Importing existing sessions** — discover credentials already on the machine (vendor CLI config files, GitHub CLI `hosts.yml`, Windows Credential Manager) instead of signing in again.
-* **AWS Kiro SSO login** — sign in with the AWS SSO device flow (Builder ID or IAM Identity Center portal), or import the Kiro IDE token, split AWS SSO cache files and the `kiro-cli` SQLite store, including the client registration and profile ARN. Enterprise sessions refresh through AWS SSO OIDC, and a Kiro re-login is picked up automatically on the next refresh. Browser OAuth is not used for Kiro. For an IAM Identity Center portal, set `kiroStartUrl` in `settings.yaml`; Builder ID uses the default `https://view.awsapps.com/start`.
+* **AWS Kiro SSO login** — sign in with the AWS SSO device flow (Builder ID or IAM Identity Center portal), or import the Kiro IDE token, split AWS SSO cache files and the `kiro-cli` SQLite store, including the client registration and profile ARN. Enterprise sessions refresh through AWS SSO OIDC. Device-login accounts do **not** read local CLI sessions by default: an expired session asks you to sign in again, and the per-account **Local session recovery** toggle opts in explicitly. When enabled, recovery only accepts a local Kiro session whose profile ARN or real email matches the account; a different profile is never switched silently. Browser OAuth is not used for Kiro. For an IAM Identity Center portal, set `kiroStartUrl` in `settings.yaml`; Builder ID uses the default `https://view.awsapps.com/start`.
 * **Resilient refresh** — imported CLI sessions keep refreshing instead of dying after an hour, and a missing or invalid client credential is reported by name rather than as a generic upstream `400`.
 * **Desktop app support** — non-HTTP app schemes (`dsh-app://`) get through the web-only host equality check while loopback socket verification and fail-closed cross-site protection stay in force.
 
@@ -444,10 +444,11 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 62 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 63 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
+| `/dsh-subscriptions/accounts/local-recovery` | POST | accounts |
 | `/dsh-subscriptions/accounts/next-slot` | POST | accounts |
 | `/dsh-subscriptions/accounts/switch-organization` | POST | accounts |
 | `/dsh-subscriptions/accounts/sync-models` | POST | accounts |

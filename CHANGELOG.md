@@ -1,5 +1,31 @@
 ## [Unreleased]
 
+### Fixed
+
+- Kiro tool results now accept DSH's `role: "tool"` shape, keeping each
+  `toolCallId`, its text output and the error flag on the following request
+  (#47).
+- Kiro user images accept the hydrated `{ type: 'image', source: { type:
+  'base64', … } }` block and forward the original bytes (#48).
+- `parseKiroUsage` reads `currentUsage`/`usageLimit` and precision variants per
+  breakdown row without double counting (#49).
+
+### Changed
+
+- Kiro local-session recovery is opt-in per account. Device login starts with
+  it off and asks for a fresh sign-in; imported local sessions opt in
+  explicitly. Recovery only accepts a matching profile ARN or real email and
+  never switches to another profile silently (#50).
+- The accounts tab states whether new credentials will be encrypted at rest
+  before the first connection, and the stored record keeps its existing lock
+  badge (#50).
+
+## [0.9.27] - 2026-12-24
+
+### Added
+- Vendored internal dsh-plugin-kit 0.2.0 into lib/kit/ (no runtime package dependency).
+- Standard files and scripts/dsh-plugin-check.mjs; npm run check:self.
+
 ## [0.9.26] - 2026-12-23
 
 Routing intelligence release: Kiro device login, provider incident breaker and

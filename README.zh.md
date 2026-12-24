@@ -189,7 +189,7 @@ customVendors:
 ### 凭据、隐私与代理
 
 * **零令牌泄漏** — OAuth 令牌绝不通过 HTTP 返回，也不在界面渲染。卡片只收到脱敏名称、连接健康与配额条。
-* **宿主托管存储** — 令牌存放在宿主凭据存储（`$DSH_HOME/.credentials.yaml`），由宿主服务加密，可选主密钥封装。
+* **宿主托管存储** — 令牌存放在宿主凭据存储（`$DSH_HOME/.credentials.yaml`）。该文件是否由宿主提供方加密取决于宿主；设置插件 `masterKey`（或 `DSH_SUBSCRIPTIONS_MASTER_KEY`）可启用插件自身的 AES-256-GCM 封装。账号页会在首次保存前显示保护模式，只有实际加密的存储记录才显示锁图标。
 * **隐私遮蔽 (`privacyMask`)** — 一个开关在整个界面遮蔽个人数据：邮箱在账号列表、状态标签与检查结果中显示为 `j***n@example.com`。遮蔽在服务端完成，因此不会通过 API 响应泄漏，且底层数据不会被改写。
 * **账号级 HTTP/SOCKS 代理 (`proxyUrl`)** — 每个槽位可配自己的 `http://`、`https://` 或 `socks5://[user:pass@]host:port`。该账号的令牌刷新、供应商检查与模型请求都走它。留空即直连。
 * **一键代理检测** — 经代理向供应商基础地址发真实请求，报告往返延迟或失败原因。
@@ -206,7 +206,7 @@ customVendors:
 * **设备码登录** — 完全无浏览器的机器上请求短码，在任意设备打开验证页，插件自动完成 PKCE 交换。支持 Codex 与 Grok（RFC 8628）。
 * **无头粘贴回退** — 回环与设备码都不可用时，把重定向 URL 或授权码粘贴进账号卡片。
 * **导入已有会话** — 发现机器上已有的凭据（供应商 CLI 配置、GitHub CLI `hosts.yml`、Windows 凭据管理器），无需重新登录。
-* **AWS Kiro SSO 登录** — 通过 AWS SSO device flow 登录（Builder ID 或 IAM Identity Center 门户），或导入 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新；Kiro 重新登录后会在下次刷新时自动生效。Kiro 不使用浏览器 OAuth。使用 IAM Identity Center 门户时，请在 `settings.yaml` 中设置 `kiroStartUrl`；Builder ID 默认使用 `https://view.awsapps.com/start`。
+* **AWS Kiro SSO 登录** — 通过 AWS SSO device flow 登录（Builder ID 或 IAM Identity Center 门户），或导入 Kiro IDE 令牌、分离的 AWS SSO 缓存文件和 `kiro-cli` SQLite 存储，包括客户端注册与 profile ARN。企业会话通过 AWS SSO OIDC 刷新。设备登录账号默认 **不会** 读取本地 CLI 会话：会话过期时会要求重新登录；账号卡片的 **Local session recovery** 开关可显式启用本地恢复。启用后，只有 profile ARN 或真实邮箱匹配的本地 Kiro 会话才会被接受，不同配置绝不会被静默切换。Kiro 不使用浏览器 OAuth。使用 IAM Identity Center 门户时，请在 `settings.yaml` 中设置 `kiroStartUrl`；Builder ID 默认使用 `https://view.awsapps.com/start`。
 * **可靠刷新** — 导入的 CLI 会话持续刷新，不会一小时后失效；缺失或错误的客户端密钥会明确指出，而不是淹没在泛泛的 `400` 里。
 * **桌面端支持** — 应用方案（`dsh-app://`）可通过主机相等性检查，同时回环套接字校验与默认拒绝的跨站保护依然生效。
 
@@ -389,10 +389,11 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 62 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 63 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
+| `/dsh-subscriptions/accounts/local-recovery` | POST | accounts |
 | `/dsh-subscriptions/accounts/next-slot` | POST | accounts |
 | `/dsh-subscriptions/accounts/switch-organization` | POST | accounts |
 | `/dsh-subscriptions/accounts/sync-models` | POST | accounts |
