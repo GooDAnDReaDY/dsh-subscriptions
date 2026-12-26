@@ -200,6 +200,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Local Ollama gateway** — when Ollama answers at `ollamaBaseUrl` (default `http://127.0.0.1:11434`), it appears in the native model picker with the models discovered from `/api/tags`. No API key needed, and it works with no internet at all.
 * **Stream resilience** — idle SSE timeout, empty-response detection and a transient retry with account rotation, so a stalled connection does not end the turn.
 * **Provider incident radar** — when several accounts of the same provider hit upstream 5xx/overload errors in a short window, the provider is paused temporarily and the existing cascade/Ollama fallback runs. Single-account 401/402/429 failures keep the normal per-account cooldown.
+* **Passive Quality Sentinel** — a rolling per-account window watches HTTP 200 replies for malformed tool calls, empty answers, truncated streams and a tokens/sec collapse against a 7-day baseline. A degraded account loses a bounded share of its rotation weight instead of being blocked, and returns to full weight after normal samples. Scores and reasons appear in `/status`, `/metrics` and the account card; `qualitySentinel.enabled: false` turns it off.
 * **Cache-aware sticky sessions** — a session stays on the same account and model for the configured prompt-cache TTL, then may move; a mid-stream failure releases the pin immediately. `/status`, `/metrics` and diagnostics expose active pins, cache hit rate and saved cache-read tokens.
 * **Proactive token heartbeat** — background refresh runs *before* expiry, so the first query after a gap does not pay the refresh latency.
 * **Guaranteed request timeouts** — vendor probes and quota calls carry explicit abort timers, so a hanging socket cannot wedge the pool during an outage.
@@ -217,6 +218,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Live status bar** — host reachability with latency, connected-account count and pool size at the top of the settings card.
 * **Session telemetry dashboard** — request counts, success rate, average latency and last activity, plus a curated model catalog preview with context windows and capability tags.
 * **Recent-errors inspector** — an in-memory, sanitised ring buffer of the last failures, available in the Web UI and in the diagnostics report.
+* **Flight Recorder** — an opt-in, RAM-only ring buffer of the last failed exchanges (HTTP ≥ 400, network errors, aborted SSE streams, invalid tool calls), with timings, message shape, whitelisted headers and a sanitized error body. The default `shape-only` mode never stores prompt text; `redacted-full` stores sanitized and truncated text. Browse, copy, export or clear it from the diagnostics panel or the `/dsh-subscriptions/flight-recorder` routes. The buffer disappears on restart and `diagnostics.flightRecorder.enabled: false` turns it off.
 * **Decision tracing** — every account selection, rotation step, failure reason and cascade fallback is recorded as it happens, not reconstructed afterwards, and is exposed in telemetry and the diagnostics report.
 * **Anonymized diagnostics report** — one click produces a report (plugin and runtime versions, OS, per-vendor health counters, aggregate HTTP status counts, recent failures with their reasons and timings, non-secret settings) ready to paste into an issue. Tokens, emails, credential refs and proxy URLs are excluded, and tests enforce that.
 * **Metrics endpoint** — a summary suitable for scraping, for operators who watch rather than click.
@@ -384,6 +386,19 @@ dsh-subscriptions:
   rateLimitWait: true       # false = fail fast instead of waiting for the window
   toolPolicies:             # per-provider tool allowlist
     codex: { web: true, image: true, video: false, search: true, tools: true }
+  qualitySentinel:          # #1268: soft HTTP-200 degradation detector
+    enabled: true
+    windowSize: 30
+    minSamples: 5
+    degradedScoreThreshold: 0.7
+    tpsDropFactor: 0.35     # below 35% of the model baseline = degradation
+    penaltyWeight: 0.25     # max share of rotation weight a degraded account loses
+  diagnostics:
+    flightRecorder:         # #1267: RAM-only failure ring buffer
+      enabled: true
+      mode: shape-only      # shape-only (no prompt text) | redacted-full
+      maxEntries: 50
+      maxBodyBytes: 16384
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -436,6 +451,10 @@ The complete, generated route catalog follows. The routes you are most likely to
 | `/dsh-subscriptions/status` | GET / DELETE | Pool status; `DELETE` clears alerts |
 | `/dsh-subscriptions/probe?mode=check\|ping\|smoke` | POST | Probe one account: `check` refreshes and releases state, `ping` measures latency, `smoke` picks a connected account |
 | `/dsh-subscriptions/diagnostics` | GET | Anonymized diagnostics report |
+| `/dsh-subscriptions/flight-recorder` | GET | Recent failed exchanges (sanitized, RAM only) |
+| `/dsh-subscriptions/flight-recorder/:id` | GET | One failure record |
+| `/dsh-subscriptions/flight-recorder/:id/export` | GET | Download a sanitized bug-report bundle |
+| `/dsh-subscriptions/flight-recorder/clear` | POST | Clear the failure ring buffer |
 | `/dsh-subscriptions/diagnostic-wizard` | POST | Run the guided diagnostic checklist |
 | `/dsh-subscriptions/proxy-check` | POST | Latency check of a slot's proxy |
 | `/dsh-subscriptions/quarantine/park` | POST | Park an account into quarantine |
@@ -444,7 +463,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 63 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 64 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -463,6 +482,7 @@ The plugin registers 63 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/diagnostics` | GET | diagnostics |
 | `/dsh-subscriptions/diagnostics/errors/clear` | POST | diagnostics |
 | `/dsh-subscriptions/discover-local` | GET | discover-local |
+| `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |

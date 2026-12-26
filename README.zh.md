@@ -162,6 +162,7 @@ customVendors:
 * **本地 Ollama 网关** — 本地 Ollama 可达时（`ollamaBaseUrl`，默认 `http://127.0.0.1:11434`）自动出现在原生模型选择器中（模型来自 `/api/tags`），无需密钥，断网也能用。
 * **流式自愈** — SSE 空闲超时、空响应检测与带账号轮换的短暂重试，避免连接卡死毁掉整轮对话。
 * **供应商事故雷达** — 同一供应商的多个账号在短窗口内出现上游 5xx/过载错误时，暂时暂停该供应商并走现有 cascade/Ollama 回退；单个账号的 401/402/429 仍按普通冷却处理。
+* **被动质量哨兵** — 每个账号的滚动窗口监控 HTTP 200 响应中的工具调用格式错误、空回答、截断流以及相对 7 天基线的 tokens/sec 下降。退化账号只损失有限比例的轮换权重，不会被完全阻断，并在正常样本后自动恢复。评分与原因显示在 `/status`、`/metrics` 和账号卡片中；`qualitySentinel.enabled: false` 可关闭。
 * **缓存感知粘性会话** — 会话在配置的 prompt-cache TTL 内保持同一账号和模型，之后可迁移；流中途失败会立即解除绑定。`/status`、`/metrics` 和诊断会显示活跃绑定、缓存命中率与节省的 cache-read token。
 * **主动令牌心跳** — 在过期**之前**后台刷新，使间隔后的首个请求不必额外等待。
 * **强制超时** — 供应商探测与配额查询带显式中断计时器，故障期间挂死的套接字不会拖住整个池。
@@ -179,6 +180,7 @@ customVendors:
 * **实时状态栏** — 卡片顶部显示宿主可达性与延迟、已连接账号数、池大小。
 * **会话遥测面板** — 请求数、成功率、平均延迟与最近活动，另有带上下文窗口与能力标签的精简模型目录。
 * **最近错误检查器** — 内存中有界的脱敏错误缓冲，界面与诊断报告都能查看。
+* **Flight Recorder** — 可选的 RAM-only 环形缓冲，记录最近的失败交换（HTTP ≥ 400、网络错误、SSE 中断、无效工具调用），包含耗时、消息形状、白名单响应头和已清理的错误体。默认 `shape-only` 不保存提示词文本；`redacted-full` 保存清理并截断后的文本。可在诊断面板或 `/dsh-subscriptions/flight-recorder` 路由查看、复制、导出和清空；重启后缓冲消失，`diagnostics.flightRecorder.enabled: false` 可关闭。
 * **决策追踪** — 每次账号选择、轮换步骤、失败原因与级联回退都在发生时记录，而非事后推导，并暴露在遥测与诊断报告中。
 * **匿名诊断报告** — 一键生成报告（插件与运行时版本、系统、各供应商健康计数、HTTP 状态聚合、带原因与耗时的最近失败、非敏感配置），可直接粘贴进 issue。令牌、邮箱、凭据名与代理地址一律排除，并有测试强制。
 * **指标接口** — 便于抓取的摘要，给更愿意观察而非点击的人。
@@ -346,6 +348,19 @@ dsh-subscriptions:
   rateLimitWait: true       # false = 不等待窗口，直接快速失败
   toolPolicies:             # 按供应商的工具白名单
     codex: { web: true, image: true, video: false, search: true, tools: true }
+  qualitySentinel:          # #1268: HTTP 200 软退化检测器
+    enabled: true
+    windowSize: 30
+    minSamples: 5
+    degradedScoreThreshold: 0.7
+    tpsDropFactor: 0.35     # 低于模型基线的 35% = 退化
+    penaltyWeight: 0.25     # 退化账号最多损失的轮换权重比例
+  diagnostics:
+    flightRecorder:         # #1267: RAM-only 失败环形缓冲
+      enabled: true
+      mode: shape-only      # shape-only（不保存提示词文本）| redacted-full
+      maxEntries: 50
+      maxBodyBytes: 16384
   # 槽位字段: expiresAt (毫秒)、proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -389,7 +404,7 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 63 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 64 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
@@ -408,6 +423,7 @@ dsh-subscriptions:
 | `/dsh-subscriptions/diagnostics` | GET | diagnostics |
 | `/dsh-subscriptions/diagnostics/errors/clear` | POST | diagnostics |
 | `/dsh-subscriptions/discover-local` | GET | discover-local |
+| `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |

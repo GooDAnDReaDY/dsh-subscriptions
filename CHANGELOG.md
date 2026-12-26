@@ -1,5 +1,36 @@
 ## [Unreleased]
 
+## [0.9.28] - 2026-12-26
+
+### Added
+
+- Passive Quality Sentinel (#1268): a rolling per-account window detects
+  malformed tool calls, empty responses, truncated streams and tokens/sec
+  drops while the provider still answers HTTP 200. The score is a soft
+  rotation multiplier, never a hard block; `/status`, `/metrics` and the
+  account card expose the score, status and reason, and the account recovers
+  automatically after healthy samples.
+- Flight Recorder (#1267): an opt-in, RAM-only ring buffer of the last failed
+  exchanges (HTTP errors, network failures, aborted streams, invalid tool
+  calls). Error bodies, headers and endpoints are sanitized and truncated
+  before storage; `shape-only` keeps prompt text out of memory entirely.
+  New `/dsh-subscriptions/flight-recorder` list, detail, export and clear
+  routes, plus a diagnostics panel with copy and sanitized JSON download.
+
+### Fixed
+
+- The updater resolves the CLI working directory from `DSH_HOME`, including
+  named profiles, instead of falling back to `~/.dsh/profiles/web`. Explicit
+  `DSH_PROFILE_DIR` stays authoritative, malformed profile names cannot
+  traverse the filesystem and a profile path that is a file disables the
+  automatic update (#1251).
+
+## [0.9.27] - 2026-12-24
+
+### Added
+- Vendored internal dsh-plugin-kit 0.2.0 into lib/kit/ (no runtime package dependency).
+- Standard files and scripts/dsh-plugin-check.mjs; npm run check:self.
+
 ### Fixed
 
 - Kiro tool results now accept DSH's `role: "tool"` shape, keeping each
@@ -19,12 +50,6 @@
 - The accounts tab states whether new credentials will be encrypted at rest
   before the first connection, and the stored record keeps its existing lock
   badge (#50).
-
-## [0.9.27] - 2026-12-24
-
-### Added
-- Vendored internal dsh-plugin-kit 0.2.0 into lib/kit/ (no runtime package dependency).
-- Standard files and scripts/dsh-plugin-check.mjs; npm run check:self.
 
 ## [0.9.26] - 2026-12-23
 
