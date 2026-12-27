@@ -226,6 +226,9 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Flight Recorder** — an opt-in, RAM-only ring buffer of the last failed exchanges (HTTP ≥ 400, network errors, aborted SSE streams, invalid tool calls), with timings, message shape, whitelisted headers and a sanitized error body. The default `shape-only` mode never stores prompt text; `redacted-full` stores sanitized and truncated text. Browse, copy, export or clear it from the diagnostics panel or the `/dsh-subscriptions/flight-recorder` routes. The buffer disappears on restart and `diagnostics.flightRecorder.enabled: false` turns it off.
 * **Decision tracing** — every account selection, rotation step, failure reason and cascade fallback is recorded as it happens, not reconstructed afterwards, and is exposed in telemetry and the diagnostics report.
 * **Route simulator (`POST /dsh-subscriptions/routing/simulate`)** — dry-runs the real candidate filtering with `atTime` and what-if overrides (`429`, quarantine, budget, breaker, cooldown). It returns matched rules, every candidate with its exclusion reason, the selected account and the cascade fallback chain without touching leases, counters, history or provider state.
+* **Priority lanes and quota reservations** — opt-in `quotaLanes` classifies requests as `interactive`, `subagent` or `background`/`cron`, keeps a reserved share of each account window for interactive work and downgrades, queues or rejects exhausted non-interactive lanes with `lane_quota_reserved`. The concurrency queue serves higher-priority waiters first and ages long waiters to avoid starvation; `/status` and analytics show per-lane request/token usage.
+* **Peer state federation** — opt-in `federation` syncs compact HMAC-SHA256-authenticated lease, cooldown, quarantine and quota-delta events between trusted DSH nodes over HTTP push or a shared append-only file. Account ids are hashed, private/loopback peer URLs are rejected, replay nonces and timestamps are validated, and offline peers keep a bounded outbox without affecting local operation.
+* **Geo-safe proxy failover** — `proxyGeoSafeFailover` supports `{ url, country, region }` entries in `proxyPool` and distinguishes Cloudflare/geo/auth proxy blocks from account failures. A blocked exit is quarantined per vendor and retried on another healthy proxy in the same country/region; `strictGeoMatch` never crosses countries, repeated 403s across the retry budget escalate to the account, and the API/UI expose per-vendor quarantine state.
 * **Anonymized diagnostics report** — one click produces a report (plugin and runtime versions, OS, per-vendor health counters, aggregate HTTP status counts, recent failures with their reasons and timings, non-secret settings) ready to paste into an issue. Tokens, emails, credential refs and proxy URLs are excluded, and tests enforce that.
 * **Metrics endpoint** — a summary suitable for scraping, for operators who watch rather than click.
 * **Non-blocking history store** — disk persistence is debounced asynchronously so a high-throughput stream does not block the event loop.
@@ -439,6 +442,27 @@ dsh-subscriptions:
     maxSizeMb: 50
     encryptAtRest: true
     allowStreamingReplay: true
+  quotaLanes:               # #1260: reserve quota for interactive traffic
+    enabled: false
+    reserveForInteractivePct: 30
+    agingMs: 30000
+    queueTimeoutMs: 0
+    lanes:
+      interactive: { priority: 100, maxSharePct: 100, onExhausted: reject }
+      subagent: { priority: 50, maxSharePct: 70, onExhausted: downgrade, downgradeTarget: "" }
+      background: { priority: 10, maxSharePct: 40, onExhausted: downgrade, downgradeTarget: ollama }
+  federation:               # #1261: HMAC peer state sync (secret stays in env)
+    enabled: false
+    transport: http
+    sharedSecretEnv: DSH_SUBS_FEDERATION_SECRET
+    peers: []
+    syncIntervalMs: 10000
+    leaseTtlMs: 60000
+  proxyGeoSafeFailover:     # #1272: same-region proxy failover
+    enabled: false
+    strictGeoMatch: true
+    proxyQuarantineMs: 1800000
+    maxProxyRetriesPerRequest: 2
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -503,7 +527,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 67 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 69 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -524,6 +548,8 @@ The plugin registers 67 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/diagnostics` | GET | diagnostics |
 | `/dsh-subscriptions/diagnostics/errors/clear` | POST | diagnostics |
 | `/dsh-subscriptions/discover-local` | GET | discover-local |
+| `/dsh-subscriptions/federation/events` | POST | federation |
+| `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |

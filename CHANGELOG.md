@@ -1,5 +1,18 @@
 ## [Unreleased]
 
+## [0.9.31] - 2026-12-27
+
+### Added
+
+- Priority lanes and quota reservations (#1260): opt-in `quotaLanes` classifies requests as `interactive`, `subagent` or `background` (unknown callers stay interactive), reserves a share of the account window for interactive traffic and downgrades, queues or rejects exhausted non-interactive work with `lane_quota_reserved`. The concurrency queue now serves higher-priority waiters first and ages long waiters to avoid starvation; `/status` and analytics expose per-lane usage.
+- Peer state federation (#1261): opt-in `federation` exchanges compact HMAC-SHA256-authenticated lease, cooldown, quarantine and quota-delta events between trusted DSH nodes over HTTP peer push or a shared append-only file. Account ids are hashed, peers are validated as public http(s) URLs, replay nonces and timestamps are checked, offline peers keep a bounded outbox, and remote leases participate in account selection without touching local-only state on failure.
+- Geo-safe proxy failover (#1272): `proxyGeoSafeFailover` stores optional `country`/`region` metadata on fallback pool entries and detects Cloudflare challenges, geo blocks, proxy auth errors and unreachable proxies. A blocked exit is quarantined per vendor and retried on another healthy proxy in the same region (never another country with `strictGeoMatch`); repeated 403s across the retry budget escalate to a normal account error, while a missing same-region proxy returns a diagnostic `proxy_ip_blocked` error without cooling the account.
+
+### Fixed
+
+- Normal status rendering tolerates minimal history test doubles and documents the new lane/federation/proxy controls in the settings card.
+- Post-merge audit: an unavailable lane downgrade target now falls back to a lane reject with `downgrade_target_unavailable`; local cooldown clears and successful requests publish `cooldown.clear`/`quarantine.clear` federation events (suppressed for remote-applied changes) so peer state does not stay stale.
+
 ## [0.9.30] - 2026-12-27
 
 ### Added

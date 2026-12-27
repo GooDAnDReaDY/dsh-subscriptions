@@ -188,6 +188,9 @@ customVendors:
 * **Flight Recorder** — опциональный RAM-only кольцевой буфер последних сбоев (HTTP ≥ 400, сетевые ошибки, обрыв SSE, битые tool calls) с таймингами, формой сообщений, заголовками из whitelist и очищенным телом ошибки. Режим `shape-only` по умолчанию не хранит текст промптов; `redacted-full` хранит очищенный и обрезанный текст. Записи можно смотреть, копировать, экспортировать и очищать в панели диагностики или через маршруты `/dsh-subscriptions/flight-recorder`; буфер исчезает при перезапуске, а `diagnostics.flightRecorder.enabled: false` его отключает.
 * **Трассировка решений** — каждый выбор аккаунта, шаг ротации, причина отказа и каскадный переход фиксируются по ходу дела, а не восстанавливаются задним числом, и выводятся в телеметрии и отчёте.
 * **Симулятор маршрута (`POST /dsh-subscriptions/routing/simulate`)** — прогоняет реальную фильтрацию кандидатов с `atTime` и what-if overrides (`429`, quarantine, budget, breaker, cooldown), возвращает сработавшие правила, каждого кандидата с причиной отсева, выбранный аккаунт и цепочку каскада без изменения lease, счётчиков, истории и состояния провайдера.
+* **Приоритетные полосы и резерв квот** — opt-in `quotaLanes` относит запрос к `interactive`, `subagent` или `background`/`cron`, резервирует долю окна аккаунта для интерактивной работы и при исчерпании переводит не-интерактивные полосы на downgrade/queue/reject с ошибкой `lane_quota_reserved`. Очередь параллельности сначала обслуживает более высокий приоритет и повышает приоритет долго ждущих запросов (aging); `/status` и аналитика показывают расход по полосам.
+* **Федерация состояния пулов** — opt-in `federation` синхронизирует компактные события lease, cooldown, quarantine и quota-дельт с HMAC-SHA256 между доверенными узлами DSH по HTTP push или через общий append-only файл. Идентификаторы аккаунтов хэшируются, приватные/loopback URL пиров отклоняются, timestamp/nonce защищают от replay, а оффлайн-пиры оставляют события в ограниченном буфере и не мешают локальной работе.
+* **Geo-safe proxy failover** — `proxyGeoSafeFailover` поддерживает объекты `{ url, country, region }` в `proxyPool` и отличает блокировку прокси (Cloudflare, geo, auth) от ошибки аккаунта. Заблокированный выход уходит в карантин только для данного вендора, запрос повторяется через другой здоровый прокси той же страны/региона; `strictGeoMatch` не меняет страну, повторные 403 на разных прокси эскалируются на аккаунт, а API/UI показывают карантин по вендорам.
 * **Анонимизированный отчёт** — один клик даёт отчёт (версии плагина и рантайма, ОС, счётчики по вендорам, агрегаты HTTP-статусов, последние ошибки с причинами и таймингами, несекретные настройки), готовый для вставки в issue. Токены, email, имена учётных записей и адреса прокси исключены, и это проверяется тестами.
 * **Метрики** — сводка, удобная для скрейпинга, для тех, кто наблюдает, а не нажимает.
 * **Неблокирующая история** — запись на диск дебаунсится асинхронно, чтобы интенсивный стриминг не останавливал event loop.
@@ -401,6 +404,27 @@ dsh-subscriptions:
     maxSizeMb: 50
     encryptAtRest: true
     allowStreamingReplay: true
+  quotaLanes:               # #1260: резерв квоты для интерактивного трафика
+    enabled: false
+    reserveForInteractivePct: 30
+    agingMs: 30000
+    queueTimeoutMs: 0
+    lanes:
+      interactive: { priority: 100, maxSharePct: 100, onExhausted: reject }
+      subagent: { priority: 50, maxSharePct: 70, onExhausted: downgrade, downgradeTarget: "" }
+      background: { priority: 10, maxSharePct: 40, onExhausted: downgrade, downgradeTarget: ollama }
+  federation:               # #1261: HMAC-синхронизация; секрет только в env
+    enabled: false
+    transport: http
+    sharedSecretEnv: DSH_SUBS_FEDERATION_SECRET
+    peers: []
+    syncIntervalMs: 10000
+    leaseTtlMs: 60000
+  proxyGeoSafeFailover:     # #1272: failover прокси в том же регионе
+    enabled: false
+    strictGeoMatch: true
+    proxyQuarantineMs: 1800000
+    maxProxyRetriesPerRequest: 2
   # Поля слота: expiresAt (ms), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -444,7 +468,7 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-Плагин регистрирует 67 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
+Плагин регистрирует 69 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
 
 | Маршрут | Methods | Группа |
 |---|---|---|
@@ -465,6 +489,8 @@ dsh-subscriptions:
 | `/dsh-subscriptions/diagnostics` | GET | diagnostics |
 | `/dsh-subscriptions/diagnostics/errors/clear` | POST | diagnostics |
 | `/dsh-subscriptions/discover-local` | GET | discover-local |
+| `/dsh-subscriptions/federation/events` | POST | federation |
+| `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
