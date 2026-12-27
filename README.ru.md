@@ -166,6 +166,8 @@ customVendors:
 * **Сжатие контекста при фолбэке** — opt-in `fallbackCompaction` сжимает копию истории только при переходе каскада на модель с меньшим окном: старые tool results и медиа обрезаются, средние ходы удаляются, а system prompt, схемы инструментов, первый запрос, последние ходы и пары tool_use/tool_result сохраняются. Кандидат, в который сжатый контекст всё равно не влезает, пропускается.
 * **Smart escalation** — opt-in `smartEscalation` начинает с экономичной модели и поднимается на флагман после битого, пустого или обрезанного хода либо повторного одинакового вызова инструмента. Флагман выбирается до стрима, держится `stickTurns` запросов и не выбирается при исчерпанном бюджете или недоступности.
 * **Hedged requests** — opt-in `hedging` запускает один дублирующий запрос на второй здоровый аккаунт после `hedgeAfterMs`, отдаёт первый содержательный чанк и отменяет проигравшего с `hedge_lost` без штрафа для надёжности или карантина. Гейт пропускает маленький пул, большой контекст, превышение бюджета, фоновые задачи и не-speed сессии.
+* **Prefix-aware sticky-маршрутизация** — opt-in `prefixAffinity` хэширует только неизменяемый system prompt, схемы инструментов и первые сообщения (16 hex SHA-256, без сырого текста) и мягко предпочитает прогретый аккаунт в пределах vendor cache TTL. Переполнение очереди, cooldown, quarantine и model rule прозрачно возвращают обычную стратегию и обновляют привязку.
+* **Локальный кэш ответов** — opt-in `responseCache` хранит на диске точные ответы для `temperature: 0` с TTL, LRU, пропуском секретов и опциональным шифрованием мастер-ключом. При `encryptAtRest: true` (по умолчанию) нужен `masterKey` или `DSH_SUBSCRIPTIONS_MASTER_KEY`; без ключа в открытом виде ничего не пишется. Попадание отдаётся локально, не занимает lease и отражается в метриках; запросы выше `maxTemperature`, с bypass-заголовком или ошибкой диска идут в upstream.
 * **Cache-aware sticky-сессии** — сессия остаётся на том же аккаунте и модели в течение настроенного prompt-cache TTL, затем может переехать; ошибка в середине стрима сразу снимает пин. `/status`, `/metrics` и диагностика показывают активные пины, cache hit rate и сэкономленные cache-read токены.
 * **Превентивный heartbeat токенов** — фоновое обновление идёт *до* истечения, поэтому первый запрос после паузы не платит за обновление.
 * **Гарантированные таймауты** — проверки вендора и запросы квоты несут явные таймеры прерывания, так что зависший сокет не блокирует пул во время сбоя.
@@ -185,6 +187,7 @@ customVendors:
 * **Инспектор последних ошибок** — ограниченный буфер последних сбоев с удалёнными секретами, доступный и в интерфейсе, и в диагностическом отчёте.
 * **Flight Recorder** — опциональный RAM-only кольцевой буфер последних сбоев (HTTP ≥ 400, сетевые ошибки, обрыв SSE, битые tool calls) с таймингами, формой сообщений, заголовками из whitelist и очищенным телом ошибки. Режим `shape-only` по умолчанию не хранит текст промптов; `redacted-full` хранит очищенный и обрезанный текст. Записи можно смотреть, копировать, экспортировать и очищать в панели диагностики или через маршруты `/dsh-subscriptions/flight-recorder`; буфер исчезает при перезапуске, а `diagnostics.flightRecorder.enabled: false` его отключает.
 * **Трассировка решений** — каждый выбор аккаунта, шаг ротации, причина отказа и каскадный переход фиксируются по ходу дела, а не восстанавливаются задним числом, и выводятся в телеметрии и отчёте.
+* **Симулятор маршрута (`POST /dsh-subscriptions/routing/simulate`)** — прогоняет реальную фильтрацию кандидатов с `atTime` и what-if overrides (`429`, quarantine, budget, breaker, cooldown), возвращает сработавшие правила, каждого кандидата с причиной отсева, выбранный аккаунт и цепочку каскада без изменения lease, счётчиков, истории и состояния провайдера.
 * **Анонимизированный отчёт** — один клик даёт отчёт (версии плагина и рантайма, ОС, счётчики по вендорам, агрегаты HTTP-статусов, последние ошибки с причинами и таймингами, несекретные настройки), готовый для вставки в issue. Токены, email, имена учётных записей и адреса прокси исключены, и это проверяется тестами.
 * **Метрики** — сводка, удобная для скрейпинга, для тех, кто наблюдает, а не нажимает.
 * **Неблокирующая история** — запись на диск дебаунсится асинхронно, чтобы интенсивный стриминг не останавливал event loop.
@@ -384,6 +387,20 @@ dsh-subscriptions:
     maxHedgesPerRequest: 1
     maxBudgetPctUsed: 80
     skipIfContextTokensOver: 32000
+  prefixAffinity:           # #1259: мягкая привязка к прогретому префиксу
+    enabled: true
+    minPrefixTokens: 1024
+    maxEntries: 500
+    ttlByVendorMs: { claude: 300000, codex: 300000, antigravity: 300000 }
+    allowBreakOnQueueDepth: 3
+  responseCache:            # #1265: только точные ответы temperature=0
+    enabled: false
+    maxTemperature: 0
+    ttlMs: 3600000
+    maxEntries: 500
+    maxSizeMb: 50
+    encryptAtRest: true
+    allowStreamingReplay: true
   # Поля слота: expiresAt (ms), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -427,7 +444,7 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-Плагин регистрирует 64 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
+Плагин регистрирует 67 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
 
 | Маршрут | Methods | Группа |
 |---|---|---|
@@ -440,6 +457,8 @@ dsh-subscriptions:
 | `/dsh-subscriptions/analytics/savings` | GET | analytics |
 | `/dsh-subscriptions/analytics/weekly` | GET | analytics |
 | `/dsh-subscriptions/analyze-session` | POST | analyze-session |
+| `/dsh-subscriptions/cache/clear` | POST | cache |
+| `/dsh-subscriptions/cache/stats` | GET | cache |
 | `/dsh-subscriptions/client.css` | GET | client.css |
 | `/dsh-subscriptions/config` | GET, PUT | config |
 | `/dsh-subscriptions/diagnostic-wizard` | POST | diagnostic-wizard |
@@ -479,6 +498,7 @@ dsh-subscriptions:
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |
 | `/dsh-subscriptions/sources` | GET | sources |

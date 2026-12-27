@@ -15,6 +15,12 @@ export function parseArgs(argv) {
     setKey: '', setValue: '', packAction: '', packFile: '', vaultAction: '', vaultArg: '',
     provider: '', index: 1, method: 'browser', wait: true, timeoutSec: 300,
   }
+  if (command === 'simulate') {
+    Object.assign(options, {
+      model: '', contextTokens: null, hasTools: false, hasImages: false,
+      atTime: '', preset: '', taskType: '', overrides: [],
+    })
+  }
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]
     if (arg === '--csv') options.csv = true
@@ -28,6 +34,15 @@ export function parseArgs(argv) {
     else if (arg === '--browser') options.method = 'browser'
     else if (arg === '--no-wait') options.wait = false
     else if (arg === '--timeout') options.timeoutSec = Number(args[++i] || 300)
+    else if (arg === '--model') options.model = args[++i] || ''
+    else if (arg === '--provider') options.provider = args[++i] || ''
+    else if (arg === '--context-tokens') options.contextTokens = Number(args[++i] || 0)
+    else if (arg === '--has-tools') options.hasTools = true
+    else if (arg === '--has-images') options.hasImages = true
+    else if (arg === '--at-time') options.atTime = args[++i] || ''
+    else if (arg === '--preset') options.preset = args[++i] || ''
+    else if (arg === '--task-type') options.taskType = args[++i] || ''
+    else if (arg === '--override') (options.overrides || (options.overrides = [])).push(args[++i] || '')
     else if (command === 'login' && !options.provider && !arg.startsWith('-')) options.provider = arg
     else if (command === 'set' && !options.setKey) options.setKey = arg
     else if (command === 'set') options.setValue = arg
@@ -86,6 +101,32 @@ export function buildRequest(options, env = process.env) {
     }
   }
   if (options.command === 'config') return { url: base + '/config', init: { method: 'GET', headers } }
+  if (options.command === 'simulate') {
+    /** @type {any} */
+    const body = {
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.provider ? { provider: options.provider } : {}),
+      ...(options.preset ? { preset: options.preset } : {}),
+      ...(options.taskType ? { taskType: options.taskType } : {}),
+      ...(options.contextTokens != null && Number.isFinite(Number(options.contextTokens)) ? { contextTokens: Number(options.contextTokens) } : {}),
+      ...(options.atTime ? { atTime: options.atTime } : {}),
+      ...(options.hasTools ? { hasTools: true } : {}),
+      ...(options.hasImages ? { hasImages: true } : {}),
+    }
+    const overrides = {}
+    for (const raw of options.overrides || []) {
+      const text = String(raw || '')
+      const sep = text.indexOf('=')
+      const sep2 = sep < 0 ? text.indexOf(':') : sep
+      if (sep2 <= 0) continue
+      overrides[text.slice(0, sep2)] = text.slice(sep2 + 1)
+    }
+    if (Object.keys(overrides).length) body.overrides = overrides
+    return {
+      url: base + '/routing/simulate',
+      init: { method: 'POST', headers: loginHeaders(env, base, { json: true }), body: JSON.stringify(body) },
+    }
+  }
   if (options.command === 'report') return { url: base + '/analytics/weekly', init: { method: 'GET', headers } }
   if (options.command === 'sources') return { url: base + '/sources', init: { method: 'GET', headers } }
   if (options.command === 'packs' && options.packAction === 'catalog') {
@@ -360,6 +401,31 @@ export function buildValidatePackRequest(pack, env = process.env) {
   return { url: base + '/provider-packs/validate', init: { method: 'POST', headers, body: JSON.stringify({ pack }) } }
 }
 
+export function formatSimulation(result) {
+  const out = result && typeof result === 'object' ? result : {}
+  const lines = []
+  if (out.selected) {
+    const s = out.selected
+    lines.push('selected: ' + s.provider + ' ' + s.ref + ' · ' + s.model + (s.reason ? ' (' + s.reason + ')' : ''))
+  } else {
+    lines.push('selected: none')
+  }
+  const chain = Array.isArray(out.fallbackChain) ? out.fallbackChain : []
+  if (chain.length) {
+    lines.push('fallback: ' + chain.map((row) => row.provider + (row.model ? ':' + row.model : '')).join(' -> '))
+  } else {
+    lines.push('fallback: none')
+  }
+  const rules = Array.isArray(out.matchedRules) ? out.matchedRules : []
+  if (rules.length) lines.push('rules: ' + rules.map((rule) => rule.type + (rule.id ? ':' + rule.id : (rule.account ? ':' + rule.account : ''))).join(', '))
+  const candidates = Array.isArray(out.candidates) ? out.candidates : []
+  for (const row of candidates) {
+    const status = row.eligible ? 'eligible score=' + row.score : 'excluded: ' + row.excludedReason
+    lines.push('  ' + String(row.ref || '').padEnd(18) + ' ' + (row.provider || '').padEnd(10) + ' ' + status)
+  }
+  return lines.join('\n')
+}
+
 export function formatSources(payload) {
   const lines = []
   const kr = payload && payload.keyRotation
@@ -477,6 +543,13 @@ export async function run(argv = process.argv.slice(2), env = process.env, fetch
   if (options.command === 'sources' && !options.json) {
     try { return { text: formatSources(JSON.parse(text || '{}')), contentType: 'text/plain' } } catch { /* fall back to raw */ }
   }
+  if (options.command === 'simulate') {
+    try {
+      const payload = JSON.parse(text || '{}')
+      if (options.json) return { text: JSON.stringify(payload, null, 2), contentType: 'application/json' }
+      return { text: formatSimulation(payload), contentType: 'text/plain' }
+    } catch { /* fall back to raw */ }
+  }
   if (options.command === 'report' && !options.json) {
     try {
       const payload = JSON.parse(text || '{}')
@@ -517,7 +590,7 @@ async function main() {
   const options = parseArgs(argv)
   const result = await run(argv)
   if (result.help) {
-    process.stdout.write('Usage: dsh-subscriptions <status|login|report|usage|fast|config|set|sources|packs|vault|tui|doctor> [options]\n  login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec] [--json]\n  report [--json]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  packs\n  packs catalog [--json]\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
+    process.stdout.write('Usage: dsh-subscriptions <status|login|report|usage|fast|config|set|sources|simulate|packs|vault|tui|doctor> [options]\n  login <provider> [--index N] [--device|--browser] [--no-wait] [--timeout sec] [--json]\n  report [--json]\n  usage --csv --type accounts|calls\n  fast <session> [fast|standard]\n  config\n  set <dot.path> <value>\n  sources [--json]\n  simulate --model <id> [--provider <id>] [--preset <name>] [--context-tokens N] [--has-tools] [--has-images] [--at-time <iso>] [--override <ref=status>] [--json]\n  packs\n  packs catalog [--json]\n  packs add <file.json>\n  vault snapshots | vault snapshot [label] | vault restore <id> | vault status\n  tui [--once]\n  doctor [--json]\n')
     return
   }
   if (result.tuiData && !options.once) { await runTui(result.tuiData); return }

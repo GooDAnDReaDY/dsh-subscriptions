@@ -1,5 +1,33 @@
 ## [Unreleased]
 
+## [0.9.30] - 2026-12-27
+
+### Added
+
+- Prefix-aware sticky routing (#1259): an opt-in bounded LRU hashes the
+  immutable system prompt, tool schemas and first messages (16-hex SHA-256)
+  and softly prefers a warm account for the vendor cache TTL. Queue overflow,
+  cooldown, quarantine and model rules fall back and refresh the entry.
+- Local deterministic response cache (#1265): opt-in disk cache for exact
+  temperature-0 requests with TTL/LRU bounds, secret-scan skip, master-key
+  encryption at rest (plaintext writes are refused when encryption is on and no
+  key exists), adapter replay without an account lease, stats/clear routes and
+  metrics. The key includes provider, system prompt, resolved reasoning/tier and
+  all request-shaping options so a config change cannot replay a stale answer.
+- Route simulator (#1262): read-only `POST /dsh-subscriptions/routing/simulate`
+  with `atTime` and what-if overrides, candidate exclusion reasons, selected
+  account and cascade fallback chain. The HTTP route, CLI `simulate` command,
+  WebUI form and `subscriptions_explain_route` agent tool share one engine; the
+  account snapshot skips vendor probes, blob writes, billing alerts and
+  expired-quarantine cleanup, and evaluates the provider breaker from a
+  read-only snapshot.
+
+### Fixed
+
+- Prefix affinity now receives live per-account queue depth from the
+  concurrency queue during stream rotation, so `allowBreakOnQueueDepth` breaks
+  away from a busy warm account instead of only working in direct unit calls.
+
 ## [0.9.29] - 2026-12-27
 
 ### Added

@@ -204,6 +204,8 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Fallback context compaction** — opt-in `fallbackCompaction` shrinks a copy of the history only when a cascade lands on a model with a smaller context window: old tool output and media are trimmed, middle turns dropped, and the system prompt, tool schemas, first user goal, recent turns and tool call/result pairs are preserved. A candidate that still cannot fit is skipped instead of receiving an oversized request.
 * **Smart escalation** — opt-in `smartEscalation` pairs start on the economy model and move one step up to the flagship after a malformed, empty or truncated turn or a repeated identical tool call. The flagship is chosen before streaming, sticks for `stickTurns` requests and is refused when the budget or flagship availability blocks it.
 * **Hedged requests** — opt-in `hedging` races one duplicate attempt on a second healthy account after `hedgeAfterMs`, returns the first meaningful chunk and aborts the loser with `hedge_lost` without touching its reliability or quarantine state. The gate skips small pools, large contexts, over-budget requests, background lanes and non-speed sessions.
+* **Prefix-aware sticky routing** — opt-in `prefixAffinity` hashes only the immutable system prompt, tool schemas and first messages (16-hex SHA-256, never the raw text) and softly prefers a warm account for the vendor cache TTL. Queue-depth overflow, cooldown, quarantine and model rules fall back transparently and refresh the affinity entry.
+* **Local response cache** — opt-in `responseCache` stores exact `temperature: 0` answers on disk with TTL, LRU limits, secret-scan skip and optional master-key encryption. With `encryptAtRest: true` (the default) a `masterKey` or `DSH_SUBSCRIPTIONS_MASTER_KEY` is required; without a key nothing is written in plaintext. Replays are local, skip the account lease and report cache-hit metrics; anything above `maxTemperature`, a bypass header or a failing disk path goes upstream.
 * **Cache-aware sticky sessions** — a session stays on the same account and model for the configured prompt-cache TTL, then may move; a mid-stream failure releases the pin immediately. `/status`, `/metrics` and diagnostics expose active pins, cache hit rate and saved cache-read tokens.
 * **Proactive token heartbeat** — background refresh runs *before* expiry, so the first query after a gap does not pay the refresh latency.
 * **Guaranteed request timeouts** — vendor probes and quota calls carry explicit abort timers, so a hanging socket cannot wedge the pool during an outage.
@@ -223,6 +225,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Recent-errors inspector** — an in-memory, sanitised ring buffer of the last failures, available in the Web UI and in the diagnostics report.
 * **Flight Recorder** — an opt-in, RAM-only ring buffer of the last failed exchanges (HTTP ≥ 400, network errors, aborted SSE streams, invalid tool calls), with timings, message shape, whitelisted headers and a sanitized error body. The default `shape-only` mode never stores prompt text; `redacted-full` stores sanitized and truncated text. Browse, copy, export or clear it from the diagnostics panel or the `/dsh-subscriptions/flight-recorder` routes. The buffer disappears on restart and `diagnostics.flightRecorder.enabled: false` turns it off.
 * **Decision tracing** — every account selection, rotation step, failure reason and cascade fallback is recorded as it happens, not reconstructed afterwards, and is exposed in telemetry and the diagnostics report.
+* **Route simulator (`POST /dsh-subscriptions/routing/simulate`)** — dry-runs the real candidate filtering with `atTime` and what-if overrides (`429`, quarantine, budget, breaker, cooldown). It returns matched rules, every candidate with its exclusion reason, the selected account and the cascade fallback chain without touching leases, counters, history or provider state.
 * **Anonymized diagnostics report** — one click produces a report (plugin and runtime versions, OS, per-vendor health counters, aggregate HTTP status counts, recent failures with their reasons and timings, non-secret settings) ready to paste into an issue. Tokens, emails, credential refs and proxy URLs are excluded, and tests enforce that.
 * **Metrics endpoint** — a summary suitable for scraping, for operators who watch rather than click.
 * **Non-blocking history store** — disk persistence is debounced asynchronously so a high-throughput stream does not block the event loop.
@@ -422,6 +425,20 @@ dsh-subscriptions:
     maxHedgesPerRequest: 1
     maxBudgetPctUsed: 80
     skipIfContextTokensOver: 32000
+  prefixAffinity:           # #1259: soft warm-prefix affinity
+    enabled: true
+    minPrefixTokens: 1024
+    maxEntries: 500
+    ttlByVendorMs: { claude: 300000, codex: 300000, antigravity: 300000 }
+    allowBreakOnQueueDepth: 3
+  responseCache:            # #1265: exact temperature=0 responses only
+    enabled: false
+    maxTemperature: 0
+    ttlMs: 3600000
+    maxEntries: 500
+    maxSizeMb: 50
+    encryptAtRest: true
+    allowStreamingReplay: true
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -486,7 +503,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 64 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 67 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -499,6 +516,8 @@ The plugin registers 64 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/analytics/savings` | GET | analytics |
 | `/dsh-subscriptions/analytics/weekly` | GET | analytics |
 | `/dsh-subscriptions/analyze-session` | POST | analyze-session |
+| `/dsh-subscriptions/cache/clear` | POST | cache |
+| `/dsh-subscriptions/cache/stats` | GET | cache |
 | `/dsh-subscriptions/client.css` | GET | client.css |
 | `/dsh-subscriptions/config` | GET, PUT | config |
 | `/dsh-subscriptions/diagnostic-wizard` | POST | diagnostic-wizard |
@@ -538,6 +557,7 @@ The plugin registers 64 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |
 | `/dsh-subscriptions/sources` | GET | sources |

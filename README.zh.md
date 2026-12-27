@@ -166,6 +166,8 @@ customVendors:
 * **回退上下文压缩** — opt-in `fallbackCompaction` 只在级联回退到更小上下文窗口的模型时压缩历史副本：裁剪旧工具输出和媒体、丢弃中间轮次，同时保留 system 提示、工具 schema、首个用户目标、最近轮次以及 tool_use/tool_result 配对。仍放不下的候选会被跳过，而不是发送超限请求。
 * **智能升级** — opt-in `smartEscalation` 先使用经济模型；在格式错误、空回答、截断或重复相同工具调用后，单步升级到旗舰模型。旗舰模型在开始流式输出前选定，保持 `stickTurns` 个请求，并在预算或可用性受限时拒绝升级。
 * **Hedged 请求** — opt-in `hedging` 在 `hedgeAfterMs` 后向第二个健康账号发起一次重复请求，返回首个有效内容块，并以 `hedge_lost` 取消失败方，不影响其可靠性和隔离状态。门控会跳过小账号池、大上下文、超预算请求、后台任务和非 speed 会话。
+* **前缀感知粘性路由** — opt-in `prefixAffinity` 只对不可变的 system 提示、工具 schema 和前几条消息计算哈希（16 位 SHA-256，不保存原始文本），在 vendor cache TTL 内软偏好已预热账号。队列溢出、冷却、隔离和模型规则会透明回退并刷新绑定。
+* **本地响应缓存** — opt-in `responseCache` 将精确的 `temperature: 0` 响应存到磁盘，支持 TTL、LRU、密钥扫描跳过和可选主密钥加密。`encryptAtRest: true`（默认）需要配置 `masterKey` 或 `DSH_SUBSCRIPTIONS_MASTER_KEY`；没有密钥时不会写入明文。命中时本地回放、不占用账号 lease 并上报指标；超过 `maxTemperature`、带 bypass 头或磁盘出错时走上游。
 * **缓存感知粘性会话** — 会话在配置的 prompt-cache TTL 内保持同一账号和模型，之后可迁移；流中途失败会立即解除绑定。`/status`、`/metrics` 和诊断会显示活跃绑定、缓存命中率与节省的 cache-read token。
 * **主动令牌心跳** — 在过期**之前**后台刷新，使间隔后的首个请求不必额外等待。
 * **强制超时** — 供应商探测与配额查询带显式中断计时器，故障期间挂死的套接字不会拖住整个池。
@@ -185,6 +187,7 @@ customVendors:
 * **最近错误检查器** — 内存中有界的脱敏错误缓冲，界面与诊断报告都能查看。
 * **Flight Recorder** — 可选的 RAM-only 环形缓冲，记录最近的失败交换（HTTP ≥ 400、网络错误、SSE 中断、无效工具调用），包含耗时、消息形状、白名单响应头和已清理的错误体。默认 `shape-only` 不保存提示词文本；`redacted-full` 保存清理并截断后的文本。可在诊断面板或 `/dsh-subscriptions/flight-recorder` 路由查看、复制、导出和清空；重启后缓冲消失，`diagnostics.flightRecorder.enabled: false` 可关闭。
 * **决策追踪** — 每次账号选择、轮换步骤、失败原因与级联回退都在发生时记录，而非事后推导，并暴露在遥测与诊断报告中。
+* **路由模拟器 (`POST /dsh-subscriptions/routing/simulate`)** — 使用 `atTime` 和 what-if 覆盖（`429`、quarantine、budget、breaker、cooldown）运行真实候选过滤，返回命中规则、每个候选及排除原因、选中账号和级联回退链，不修改 lease、计数器、历史或供应商状态。
 * **匿名诊断报告** — 一键生成报告（插件与运行时版本、系统、各供应商健康计数、HTTP 状态聚合、带原因与耗时的最近失败、非敏感配置），可直接粘贴进 issue。令牌、邮箱、凭据名与代理地址一律排除，并有测试强制。
 * **指标接口** — 便于抓取的摘要，给更愿意观察而非点击的人。
 * **非阻塞历史** — 落盘经过异步防抖，高吞吐流式不会阻塞事件循环。
@@ -384,6 +387,20 @@ dsh-subscriptions:
     maxHedgesPerRequest: 1
     maxBudgetPctUsed: 80
     skipIfContextTokensOver: 32000
+  prefixAffinity:           # #1259: 软预热前缀亲和
+    enabled: true
+    minPrefixTokens: 1024
+    maxEntries: 500
+    ttlByVendorMs: { claude: 300000, codex: 300000, antigravity: 300000 }
+    allowBreakOnQueueDepth: 3
+  responseCache:            # #1265: 仅精确 temperature=0 响应
+    enabled: false
+    maxTemperature: 0
+    ttlMs: 3600000
+    maxEntries: 500
+    maxSizeMb: 50
+    encryptAtRest: true
+    allowStreamingReplay: true
   # 槽位字段: expiresAt (毫秒)、proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -427,7 +444,7 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 64 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 67 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
@@ -440,6 +457,8 @@ dsh-subscriptions:
 | `/dsh-subscriptions/analytics/savings` | GET | analytics |
 | `/dsh-subscriptions/analytics/weekly` | GET | analytics |
 | `/dsh-subscriptions/analyze-session` | POST | analyze-session |
+| `/dsh-subscriptions/cache/clear` | POST | cache |
+| `/dsh-subscriptions/cache/stats` | GET | cache |
 | `/dsh-subscriptions/client.css` | GET | client.css |
 | `/dsh-subscriptions/config` | GET, PUT | config |
 | `/dsh-subscriptions/diagnostic-wizard` | POST | diagnostic-wizard |
@@ -479,6 +498,7 @@ dsh-subscriptions:
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |
 | `/dsh-subscriptions/sources` | GET | sources |
