@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.9.34] - 2026-12-27
+
+### Added
+
+- DSH 0.4 runtime compatibility: `engines.dsh` and the DSH host peer ranges now include the 0.4 release line (`>=0.4.0-rc.1 <0.5.0-0`), and the full server/browser suite passes against the 0.4.0-rc.1 host packages as well as the existing 0.2/0.3 cohorts.
+- Local gateway OpenAI Responses API and Anthropic token counting: `POST /v1/responses` (non-stream and SSE with message, reasoning and function-call items) and `POST /v1/messages/count_tokens` (deterministic local estimate over system/instructions, messages/input and tools) reuse the existing gateway auth, limits, routing and usage accounting.
+- Gateway Activity Inspector: `GET /dsh-subscriptions/gateway/activity` returns a bounded recent-request ring with client, endpoint, provider/model, masked account, status, TTFT, tokens, cost and sanitized errors, plus per-token requests/usage/cost/RPM/TPM. Tokens can be paused/resumed through `POST /gateway/tokens/:id/pause|resume` (paused keys get `403 token_paused`), and the settings card shows the live activity panel with pause/resume/revoke controls.
+
 ## [0.9.33] - 2026-12-27
 
 ### Added

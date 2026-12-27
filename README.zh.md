@@ -191,7 +191,7 @@ customVendors:
 * **优先级通道与额度预留** — opt-in `quotaLanes` 将请求归类为 `interactive`、`subagent` 或 `background`/`cron`，为交互流量保留账户窗口配额，非交互通道耗尽时按策略降级、排队或以 `lane_quota_reserved` 拒绝。并发队列优先服务高优先级等待者，并通过 aging 避免饥饿；`/status` 与分析接口展示各通道的请求/token 使用量。
 * **节点状态联邦** — opt-in `federation` 在可信 DSH 节点之间通过 HTTP push 或共享追加文件同步经 HMAC-SHA256 认证的紧凑 lease、cooldown、quarantine 与 quota-delta 事件。账户 ID 使用哈希，拒绝私有/回环 peer URL，校验 timestamp/nonce 防重放，离线节点保留有界发件箱且不影响本地运行。
 * **地理安全代理故障转移** — `proxyGeoSafeFailover` 支持 `proxyPool` 中的 `{ url, country, region }` 条目，将 Cloudflare/地区/代理认证等代理出口阻断与账户故障区分开。被封出口按供应商隔离，并在同一国家/地区的健康代理上重试；`strictGeoMatch` 绝不跨国家，重试预算内连续 403 会升级为账户错误，API/UI 展示按供应商的隔离状态。
-* **本地 OpenAI / Anthropic 兼容网关** — 可选的 `localGateway` 在回环地址（默认 `127.0.0.1:3091`）暴露 `/v1/chat/completions`、`/v1/messages` 与 `/v1/models`，支持 SSE 流式、工具调用、客户端断开取消，并复用现有轮换/级联/`budget-guard` 管道。客户端令牌只保存 SHA-256 哈希，明文仅显示一次，可立即撤销，并支持 preset、allowedModels、每日 USD 上限与 RPM/TPM 限制；外部用量按 `clientId` 归集到分析。设置卡片提供令牌管理与 `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` 片段。
+* **本地 OpenAI / Anthropic 兼容网关** — 可选的 `localGateway` 在回环地址（默认 `127.0.0.1:3091`）暴露 `/v1/chat/completions`、`/v1/messages`、`/v1/messages/count_tokens`、`/v1/responses` 与 `/v1/models`，支持 SSE 流式、工具调用、客户端断开取消，并复用现有轮换/级联/`budget-guard` 管道。客户端令牌只保存 SHA-256 哈希，明文仅显示一次，可暂停或立即撤销，并支持 preset、allowedModels、每日 USD 上限与 RPM/TPM 限制；外部用量按 `clientId` 归集到分析。设置卡片提供令牌管理、`OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` 片段，以及展示最近请求、脱敏账号、用量、费用和暂停/恢复/撤销按钮的实时网关活动面板。
 * **可观测性导出** — 可选 `observability.otlp` 以零依赖 OTLP/HTTP JSON 批量发送 span（`dsh.llm.request`、`dsh.route.select`、`dsh.upstream.attempt`），支持采样、有界缓冲、拒绝私有/回环端点与提示词/密钥脱敏。`/metrics` 新增 TTFT 直方图、剩余配额、熔断状态、后台循环连续失败与活跃租约；`docs/observability/` 提供 Grafana 仪表盘与 Alertmanager 规则。
 * **端到端 Smoke Probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` 与 `POST /dsh-subscriptions/proxies/:id/smoke-probe` 依次检查认证、指定代理、目录、最小流式响应（含 TTFT）及可选工具调用，支持每步 15 秒超时、15 秒冷却、并发 409、凭据脱敏并保存 `lastProbe`。账号卡片提供一键检查与步骤清单。
 * **订阅 ROI 与续费顾问** — 可在 ROI 卡片或 `PUT /dsh-subscriptions/accounts/:id/billing-meta` 中维护每个账号的计费元数据（价格、币种、月/年周期、续费日/日期、自动续费、备注）。`GET /dsh-subscriptions/roi` 展示实付与等值 API 价值、ROI 倍数、闲置天数、判定结论与即将续费；周报包含 ROI 表，后台循环会在闲置或利用不足的订阅续费前发送一次性提醒。
@@ -307,7 +307,7 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 
 ### 运行要求
 
-- Node.js 20+，以及处于受支持范围 `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` 的 DSH 主机（提供 credentials、settings 和 web-server 服务）。
+- Node.js 20+，以及处于受支持范围 `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.5.0-0` 的 DSH 主机（提供 credentials、settings 和 web-server 服务）。
 - 可访问所选供应商的 HTTPS 出站网络。普通 HTTP 仅允许回环目标（如本地 Ollama）和明确允许的私有同步目标。
 - 浏览器登录、设备码或本地会话导入都不需要供应商 API Key。企业版 Kiro 账号会从本地 Kiro 安装中自动导入 AWS SSO 注册与 profile ARN。
 
@@ -510,7 +510,7 @@ OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；C
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 80 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 81 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
@@ -535,9 +535,10 @@ OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；C
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/activity` | GET | gateway |
 | `/dsh-subscriptions/gateway/status` | GET | gateway |
 | `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
-| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | GET | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |

@@ -229,7 +229,7 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Priority lanes and quota reservations** — opt-in `quotaLanes` classifies requests as `interactive`, `subagent` or `background`/`cron`, keeps a reserved share of each account window for interactive work and downgrades, queues or rejects exhausted non-interactive lanes with `lane_quota_reserved`. The concurrency queue serves higher-priority waiters first and ages long waiters to avoid starvation; `/status` and analytics show per-lane request/token usage.
 * **Peer state federation** — opt-in `federation` syncs compact HMAC-SHA256-authenticated lease, cooldown, quarantine and quota-delta events between trusted DSH nodes over HTTP push or a shared append-only file. Account ids are hashed, private/loopback peer URLs are rejected, replay nonces and timestamps are validated, and offline peers keep a bounded outbox without affecting local operation.
 * **Geo-safe proxy failover** — `proxyGeoSafeFailover` supports `{ url, country, region }` entries in `proxyPool` and distinguishes Cloudflare/geo/auth proxy blocks from account failures. A blocked exit is quarantined per vendor and retried on another healthy proxy in the same country/region; `strictGeoMatch` never crosses countries, repeated 403s across the retry budget escalate to the account, and the API/UI expose per-vendor quarantine state.
-* **Local OpenAI / Anthropic gateway** — opt-in `localGateway` exposes the subscription pool on a loopback listener (default `127.0.0.1:3091`) at `/v1/chat/completions`, `/v1/messages` and `/v1/models`, with SSE streaming, tool calls, client-disconnect cancellation and the normal rotation/cascade/budget-guard pipeline. Client tokens are stored as SHA-256 hashes, shown in clear once, revocable immediately, and can carry a preset, allowed models, daily USD spend cap and RPM/TPM limits; analytics attributes external usage by `clientId`. The settings card manages tokens and shows `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` snippets.
+* **Local OpenAI / Anthropic gateway** — opt-in `localGateway` exposes the subscription pool on a loopback listener (default `127.0.0.1:3091`) at `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/responses` and `/v1/models`, with SSE streaming, tool calls, client-disconnect cancellation and the normal rotation/cascade/budget-guard pipeline. Client tokens are stored as SHA-256 hashes, shown in clear once, can be paused or revoked immediately, and carry a preset, allowed models, daily USD spend cap and RPM/TPM limits; analytics attributes external usage by `clientId`. The settings card manages tokens, shows `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` snippets and includes a live Gateway Activity Inspector with recent requests, masked accounts, usage, cost and pause/resume/revoke controls.
 * **Observability export** — opt-in `observability.otlp` sends batched zero-dependency OTLP/HTTP JSON spans (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) with sampling, bounded buffering, private-endpoint rejection and prompt/secret redaction. `/metrics` adds TTFT histograms, quota ratios, breaker state, background-loop failures and active leases; a Grafana dashboard and Alertmanager rules are in `docs/observability/`.
 * **End-to-end smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` and `POST /dsh-subscriptions/proxies/:id/smoke-probe` run a five-step checklist (auth, assigned proxy, catalog, minimal streaming TTFT, optional tool call) with 15s step timeout, per-account cooldown, in-flight 409, masked credentials and persisted `lastProbe` results. The account card has a one-click probe checklist.
 * **Subscription ROI & renewal advisor** — per-account billing metadata (price, currency, monthly/yearly cycle, renewal day/date, auto-renew, notes) is editable from the ROI card or `PUT /dsh-subscriptions/accounts/:id/billing-meta`. `GET /dsh-subscriptions/roi` shows paid vs API-equivalent value, ROI multiplier, idle days, verdicts and upcoming renewals; the weekly report includes the ROI table and one-shot reminders fire before renewal for idle or underutilized subscriptions.
@@ -345,7 +345,7 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 
 ### Requirements
 
-- Node.js 20+ and a DSH host in the supported range `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` that provides the credentials, settings and web-server services.
+- Node.js 20+ and a DSH host in the supported range `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.5.0-0` that provides the credentials, settings and web-server services.
 - Outbound HTTPS access to the selected vendor. Plain HTTP is accepted only for loopback targets such as local Ollama and explicitly allowed private sync destinations.
 - No vendor API key is needed for browser, device-code or local-session import. Enterprise Kiro accounts import their AWS SSO registration and profile ARN automatically from the local Kiro installation.
 
@@ -569,7 +569,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 80 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 81 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -594,9 +594,10 @@ The plugin registers 80 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/activity` | GET | gateway |
 | `/dsh-subscriptions/gateway/status` | GET | gateway |
 | `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
-| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | GET | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |

@@ -191,7 +191,7 @@ customVendors:
 * **Приоритетные полосы и резерв квот** — opt-in `quotaLanes` относит запрос к `interactive`, `subagent` или `background`/`cron`, резервирует долю окна аккаунта для интерактивной работы и при исчерпании переводит не-интерактивные полосы на downgrade/queue/reject с ошибкой `lane_quota_reserved`. Очередь параллельности сначала обслуживает более высокий приоритет и повышает приоритет долго ждущих запросов (aging); `/status` и аналитика показывают расход по полосам.
 * **Федерация состояния пулов** — opt-in `federation` синхронизирует компактные события lease, cooldown, quarantine и quota-дельт с HMAC-SHA256 между доверенными узлами DSH по HTTP push или через общий append-only файл. Идентификаторы аккаунтов хэшируются, приватные/loopback URL пиров отклоняются, timestamp/nonce защищают от replay, а оффлайн-пиры оставляют события в ограниченном буфере и не мешают локальной работе.
 * **Geo-safe proxy failover** — `proxyGeoSafeFailover` поддерживает объекты `{ url, country, region }` в `proxyPool` и отличает блокировку прокси (Cloudflare, geo, auth) от ошибки аккаунта. Заблокированный выход уходит в карантин только для данного вендора, запрос повторяется через другой здоровый прокси той же страны/региона; `strictGeoMatch` не меняет страну, повторные 403 на разных прокси эскалируются на аккаунт, а API/UI показывают карантин по вендорам.
-* **Локальный OpenAI / Anthropic шлюз** — опциональный `localGateway` публикует пул подписок на loopback-порту (по умолчанию `127.0.0.1:3091`) по адресам `/v1/chat/completions`, `/v1/messages` и `/v1/models`: SSE-стриминг, tool calls, отмена при разрыве соединения и обычный конвейер ротации/каскада/`budget-guard`. Токены клиентов хранятся как SHA-256 хэши, показываются открыто один раз, отзываются мгновенно и поддерживают preset, allowedModels, дневной лимит USD и RPM/TPM; расход внешних клиентов учитывается по `clientId`. В карточке настроек есть выпуск/отзыв токенов и готовые сниппеты `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`.
+* **Локальный OpenAI / Anthropic шлюз** — опциональный `localGateway` публикует пул подписок на loopback-порту (по умолчанию `127.0.0.1:3091`) по адресам `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/responses` и `/v1/models`: SSE-стриминг, tool calls, отмена при разрыве соединения и обычный конвейер ротации/каскада/`budget-guard`. Токены клиентов хранятся как SHA-256 хэши, показываются открыто один раз, поддерживают паузу и мгновенный отзыв, preset, allowedModels, дневной лимит USD и RPM/TPM; расход внешних клиентов учитывается по `clientId`. В карточке настроек есть токены, готовые сниппеты `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` и живой Gateway Activity Inspector с последними запросами, замаскированными аккаунтами, расходом, стоимостью и кнопками паузы/возобновления/отзыва.
 * **Наблюдаемость** — опциональный `observability.otlp` батчами отправляет zero-dependency OTLP/HTTP JSON спаны (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) с сэмплированием, ограниченным буфером, запретом приватных/loopback endpoint'ов и редакцией промптов/секретов. `/metrics` добавляет гистограммы TTFT, остатки квот, состояние breaker, сбои фоновых циклов и активные lease; готовый Grafana-дашборд и правила Alertmanager лежат в `docs/observability/`.
 * **End-to-End smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` и `POST /dsh-subscriptions/proxies/:id/smoke-probe` выполняют чеклист из пяти шагов (auth, назначенный прокси, каталог, минимальный stream с TTFT, опциональный tool call) с таймаутом 15с на шаг, cooldown 15с, 409 для параллельного запуска, маскированием учётных данных и сохранением `lastProbe`. В карточке аккаунта есть кнопка проверки и наглядный чеклист.
 * **ROI подписок и календарь продлений** — метаданные тарифа по аккаунту (цена, валюта, месячный/годовой цикл, день/дата продления, автопродление, заметки) задаются в карточке ROI или через `PUT /dsh-subscriptions/accounts/:id/billing-meta`. `GET /dsh-subscriptions/roi` показывает фактические расходы против эквивалентной стоимости API, ROI-множитель, дни простоя, вердикты и ближайшие списания; еженедельный отчёт включает таблицу ROI, а фоновый цикл отправляет однократные напоминания перед продлением для простаивающих или невыгодных подписок.
@@ -307,7 +307,7 @@ const res = await ctx.subscriptions.request('codex', '/backend-api/codex/images/
 
 ### Требования
 
-- Node.js 20+ и DSH-хост в поддерживаемом диапазоне `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0` с сервисами credentials, settings и web-server.
+- Node.js 20+ и DSH-хост в поддерживаемом диапазоне `>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.5.0-0` с сервисами credentials, settings и web-server.
 - Исходящий HTTPS к выбранному провайдеру. Обычный HTTP допускается только для loopback-целей вроде локальной Ollama и явно разрешённых приватных целей синхронизации.
 - API-ключ провайдера не нужен при входе через браузер, код устройства или импорт локальной сессии. Корпоративные аккаунты Kiro автоматически импортируют AWS SSO-регистрацию и profile ARN из локальной установки Kiro.
 
@@ -510,7 +510,7 @@ OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v
 
 <!-- routes:begin -->
 
-Плагин регистрирует 80 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
+Плагин регистрирует 81 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
 
 | Маршрут | Methods | Группа |
 |---|---|---|
@@ -535,9 +535,10 @@ OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/activity` | GET | gateway |
 | `/dsh-subscriptions/gateway/status` | GET | gateway |
 | `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
-| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | GET | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |
