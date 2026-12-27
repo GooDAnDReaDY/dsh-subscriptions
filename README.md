@@ -232,6 +232,8 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Local OpenAI / Anthropic gateway** — opt-in `localGateway` exposes the subscription pool on a loopback listener (default `127.0.0.1:3091`) at `/v1/chat/completions`, `/v1/messages` and `/v1/models`, with SSE streaming, tool calls, client-disconnect cancellation and the normal rotation/cascade/budget-guard pipeline. Client tokens are stored as SHA-256 hashes, shown in clear once, revocable immediately, and can carry a preset, allowed models, daily USD spend cap and RPM/TPM limits; analytics attributes external usage by `clientId`. The settings card manages tokens and shows `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` snippets.
 * **Observability export** — opt-in `observability.otlp` sends batched zero-dependency OTLP/HTTP JSON spans (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) with sampling, bounded buffering, private-endpoint rejection and prompt/secret redaction. `/metrics` adds TTFT histograms, quota ratios, breaker state, background-loop failures and active leases; a Grafana dashboard and Alertmanager rules are in `docs/observability/`.
 * **End-to-end smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` and `POST /dsh-subscriptions/proxies/:id/smoke-probe` run a five-step checklist (auth, assigned proxy, catalog, minimal streaming TTFT, optional tool call) with 15s step timeout, per-account cooldown, in-flight 409, masked credentials and persisted `lastProbe` results. The account card has a one-click probe checklist.
+* **Subscription ROI & renewal advisor** — per-account billing metadata (price, currency, monthly/yearly cycle, renewal day/date, auto-renew, notes) is editable from the ROI card or `PUT /dsh-subscriptions/accounts/:id/billing-meta`. `GET /dsh-subscriptions/roi` shows paid vs API-equivalent value, ROI multiplier, idle days, verdicts and upcoming renewals; the weekly report includes the ROI table and one-shot reminders fire before renewal for idle or underutilized subscriptions.
+* **Portable policy bundles & templates** — export the routing policy slices (`routingRules`, `taskRouting`, `scheduleRules`, `routingPresets`, `modelEquivalence`, `quotaPlan`, `experienceMode`) as a versioned JSON bundle with abstract roles instead of local account refs. Export refuses secrets and local paths; import previews role mapping, warnings and a diff before applying atomically with automatic backup and one-click rollback. Four built-in templates (`budget-saver`, `night-marathon`, `max-reliability`, `local-first`) are available from `/dsh-subscriptions/policy/*` and the settings card.
 * **Anonymized diagnostics report** — one click produces a report (plugin and runtime versions, OS, per-vendor health counters, aggregate HTTP status counts, recent failures with their reasons and timings, non-secret settings) ready to paste into an issue. Tokens, emails, credential refs and proxy URLs are excluded, and tests enforce that.
 * **Metrics endpoint** — a summary suitable for scraping, for operators who watch rather than click.
 * **Non-blocking history store** — disk persistence is debounced asynchronously so a high-throughput stream does not block the event loop.
@@ -484,6 +486,11 @@ dsh-subscriptions:
     requireAuth: true
     defaultPreset: balanced
     maxConcurrentRequests: 8
+  roiAdvisor:               # #1264: ROI & renewal reminders
+    enabled: true
+    remindDaysBeforeRenewal: 3
+    idleThresholdDays: 14
+    lowRoiThreshold: 0.5
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -562,7 +569,7 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 74 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 80 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
@@ -607,6 +614,11 @@ The plugin registers 74 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/oauth/headless-redirect` | GET | oauth |
 | `/dsh-subscriptions/oauth/start` | GET | oauth |
 | `/dsh-subscriptions/passport` | GET | passport |
+| `/dsh-subscriptions/policy/export` | POST | policy |
+| `/dsh-subscriptions/policy/import/apply` | POST | policy |
+| `/dsh-subscriptions/policy/import/preview` | POST | policy |
+| `/dsh-subscriptions/policy/rollback` | POST | policy |
+| `/dsh-subscriptions/policy/templates` | GET | policy |
 | `/dsh-subscriptions/presets` | POST | presets |
 | `/dsh-subscriptions/presets/apply` | POST | presets |
 | `/dsh-subscriptions/probe` | GET | probe |
@@ -623,6 +635,7 @@ The plugin registers 74 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/roi` | GET, PUT | roi |
 | `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |

@@ -194,6 +194,8 @@ customVendors:
 * **Локальный OpenAI / Anthropic шлюз** — опциональный `localGateway` публикует пул подписок на loopback-порту (по умолчанию `127.0.0.1:3091`) по адресам `/v1/chat/completions`, `/v1/messages` и `/v1/models`: SSE-стриминг, tool calls, отмена при разрыве соединения и обычный конвейер ротации/каскада/`budget-guard`. Токены клиентов хранятся как SHA-256 хэши, показываются открыто один раз, отзываются мгновенно и поддерживают preset, allowedModels, дневной лимит USD и RPM/TPM; расход внешних клиентов учитывается по `clientId`. В карточке настроек есть выпуск/отзыв токенов и готовые сниппеты `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`.
 * **Наблюдаемость** — опциональный `observability.otlp` батчами отправляет zero-dependency OTLP/HTTP JSON спаны (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) с сэмплированием, ограниченным буфером, запретом приватных/loopback endpoint'ов и редакцией промптов/секретов. `/metrics` добавляет гистограммы TTFT, остатки квот, состояние breaker, сбои фоновых циклов и активные lease; готовый Grafana-дашборд и правила Alertmanager лежат в `docs/observability/`.
 * **End-to-End smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` и `POST /dsh-subscriptions/proxies/:id/smoke-probe` выполняют чеклист из пяти шагов (auth, назначенный прокси, каталог, минимальный stream с TTFT, опциональный tool call) с таймаутом 15с на шаг, cooldown 15с, 409 для параллельного запуска, маскированием учётных данных и сохранением `lastProbe`. В карточке аккаунта есть кнопка проверки и наглядный чеклист.
+* **ROI подписок и календарь продлений** — метаданные тарифа по аккаунту (цена, валюта, месячный/годовой цикл, день/дата продления, автопродление, заметки) задаются в карточке ROI или через `PUT /dsh-subscriptions/accounts/:id/billing-meta`. `GET /dsh-subscriptions/roi` показывает фактические расходы против эквивалентной стоимости API, ROI-множитель, дни простоя, вердикты и ближайшие списания; еженедельный отчёт включает таблицу ROI, а фоновый цикл отправляет однократные напоминания перед продлением для простаивающих или невыгодных подписок.
+* **Портативные профили политик и шаблоны** — экспорт срезов политики (`routingRules`, `taskRouting`, `scheduleRules`, `routingPresets`, `modelEquivalence`, `quotaPlan`, `experienceMode`) в версионируемый JSON-бандл с абстрактными ролями вместо локальных аккаунтов. Экспорт отклоняет секреты и локальные пути; импорт показывает маппинг ролей, предупреждения и diff до атомарного применения с автоматическим бэкапом и откатом в один клик. Четыре встроенных шаблона (`budget-saver`, `night-marathon`, `max-reliability`, `local-first`) доступны через `/dsh-subscriptions/policy/*` и карточку настроек.
 * **Анонимизированный отчёт** — один клик даёт отчёт (версии плагина и рантайма, ОС, счётчики по вендорам, агрегаты HTTP-статусов, последние ошибки с причинами и таймингами, несекретные настройки), готовый для вставки в issue. Токены, email, имена учётных записей и адреса прокси исключены, и это проверяется тестами.
 * **Метрики** — сводка, удобная для скрейпинга, для тех, кто наблюдает, а не нажимает.
 * **Неблокирующая история** — запись на диск дебаунсится асинхронно, чтобы интенсивный стриминг не останавливал event loop.
@@ -446,6 +448,11 @@ dsh-subscriptions:
     requireAuth: true
     defaultPreset: balanced
     maxConcurrentRequests: 8
+  roiAdvisor:               # #1264: ROI и напоминания о продлении
+    enabled: true
+    remindDaysBeforeRenewal: 3
+    idleThresholdDays: 14
+    lowRoiThreshold: 0.5
   # Поля слота: expiresAt (ms), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -503,7 +510,7 @@ OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v
 
 <!-- routes:begin -->
 
-Плагин регистрирует 74 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
+Плагин регистрирует 80 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
 
 | Маршрут | Methods | Группа |
 |---|---|---|
@@ -548,6 +555,11 @@ OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v
 | `/dsh-subscriptions/oauth/headless-redirect` | GET | oauth |
 | `/dsh-subscriptions/oauth/start` | GET | oauth |
 | `/dsh-subscriptions/passport` | GET | passport |
+| `/dsh-subscriptions/policy/export` | POST | policy |
+| `/dsh-subscriptions/policy/import/apply` | POST | policy |
+| `/dsh-subscriptions/policy/import/preview` | POST | policy |
+| `/dsh-subscriptions/policy/rollback` | POST | policy |
+| `/dsh-subscriptions/policy/templates` | GET | policy |
 | `/dsh-subscriptions/presets` | POST | presets |
 | `/dsh-subscriptions/presets/apply` | POST | presets |
 | `/dsh-subscriptions/probe` | GET | probe |
@@ -564,6 +576,7 @@ OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/roi` | GET, PUT | roi |
 | `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |

@@ -194,6 +194,8 @@ customVendors:
 * **本地 OpenAI / Anthropic 兼容网关** — 可选的 `localGateway` 在回环地址（默认 `127.0.0.1:3091`）暴露 `/v1/chat/completions`、`/v1/messages` 与 `/v1/models`，支持 SSE 流式、工具调用、客户端断开取消，并复用现有轮换/级联/`budget-guard` 管道。客户端令牌只保存 SHA-256 哈希，明文仅显示一次，可立即撤销，并支持 preset、allowedModels、每日 USD 上限与 RPM/TPM 限制；外部用量按 `clientId` 归集到分析。设置卡片提供令牌管理与 `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` 片段。
 * **可观测性导出** — 可选 `observability.otlp` 以零依赖 OTLP/HTTP JSON 批量发送 span（`dsh.llm.request`、`dsh.route.select`、`dsh.upstream.attempt`），支持采样、有界缓冲、拒绝私有/回环端点与提示词/密钥脱敏。`/metrics` 新增 TTFT 直方图、剩余配额、熔断状态、后台循环连续失败与活跃租约；`docs/observability/` 提供 Grafana 仪表盘与 Alertmanager 规则。
 * **端到端 Smoke Probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` 与 `POST /dsh-subscriptions/proxies/:id/smoke-probe` 依次检查认证、指定代理、目录、最小流式响应（含 TTFT）及可选工具调用，支持每步 15 秒超时、15 秒冷却、并发 409、凭据脱敏并保存 `lastProbe`。账号卡片提供一键检查与步骤清单。
+* **订阅 ROI 与续费顾问** — 可在 ROI 卡片或 `PUT /dsh-subscriptions/accounts/:id/billing-meta` 中维护每个账号的计费元数据（价格、币种、月/年周期、续费日/日期、自动续费、备注）。`GET /dsh-subscriptions/roi` 展示实付与等值 API 价值、ROI 倍数、闲置天数、判定结论与即将续费；周报包含 ROI 表，后台循环会在闲置或利用不足的订阅续费前发送一次性提醒。
+* **可移植策略包与模板** — 将路由策略切片（`routingRules`、`taskRouting`、`scheduleRules`、`routingPresets`、`modelEquivalence`、`quotaPlan`、`experienceMode`）导出为带版本号的 JSON 策略包，以抽象角色替代本地账号引用。导出会拒绝密钥与本地路径；导入先展示角色映射、警告与差异，原子应用前自动备份并支持一键回滚。内置四个模板（`budget-saver`、`night-marathon`、`max-reliability`、`local-first`），可通过 `/dsh-subscriptions/policy/*` 与设置卡片使用。
 * **匿名诊断报告** — 一键生成报告（插件与运行时版本、系统、各供应商健康计数、HTTP 状态聚合、带原因与耗时的最近失败、非敏感配置），可直接粘贴进 issue。令牌、邮箱、凭据名与代理地址一律排除，并有测试强制。
 * **指标接口** — 便于抓取的摘要，给更愿意观察而非点击的人。
 * **非阻塞历史** — 落盘经过异步防抖，高吞吐流式不会阻塞事件循环。
@@ -446,6 +448,11 @@ dsh-subscriptions:
     requireAuth: true
     defaultPreset: balanced
     maxConcurrentRequests: 8
+  roiAdvisor:               # #1264: ROI 与续费提醒
+    enabled: true
+    remindDaysBeforeRenewal: 3
+    idleThresholdDays: 14
+    lowRoiThreshold: 0.5
   # 槽位字段: expiresAt (毫秒)、proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -503,7 +510,7 @@ OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；C
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 74 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 80 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
@@ -548,6 +555,11 @@ OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；C
 | `/dsh-subscriptions/oauth/headless-redirect` | GET | oauth |
 | `/dsh-subscriptions/oauth/start` | GET | oauth |
 | `/dsh-subscriptions/passport` | GET | passport |
+| `/dsh-subscriptions/policy/export` | POST | policy |
+| `/dsh-subscriptions/policy/import/apply` | POST | policy |
+| `/dsh-subscriptions/policy/import/preview` | POST | policy |
+| `/dsh-subscriptions/policy/rollback` | POST | policy |
+| `/dsh-subscriptions/policy/templates` | GET | policy |
 | `/dsh-subscriptions/presets` | POST | presets |
 | `/dsh-subscriptions/presets/apply` | POST | presets |
 | `/dsh-subscriptions/probe` | GET | probe |
@@ -564,6 +576,7 @@ OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；C
 | `/dsh-subscriptions/reset-credits` | GET | reset-credits |
 | `/dsh-subscriptions/reset-credits/consume` | POST | reset-credits |
 | `/dsh-subscriptions/reset-credits/prepare` | POST | reset-credits |
+| `/dsh-subscriptions/roi` | GET, PUT | roi |
 | `/dsh-subscriptions/routing/simulate` | POST | routing |
 | `/dsh-subscriptions/routing/trace` | GET | routing |
 | `/dsh-subscriptions/session-reasoning` | DELETE, GET, POST | session-reasoning |

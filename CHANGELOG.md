@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [0.9.33] - 2026-12-27
+
+### Added
+
+- Subscription ROI and renewal advisor (#1264): per-account billing metadata (`monthlyCostUsd`, currency, billing cycle, renewal day/date, autoRenew, notes) is editable through `PUT /dsh-subscriptions/accounts/:id/billing-meta` and the ROI card. `GET /dsh-subscriptions/roi` calculates API-equivalent value per billing period, ROI multiplier, days since last use, active days, renewal dates (with short-month clamping for day 31), verdicts (`high_value`, `pays_for_itself`, `underutilized`, `idle_cancel_candidate`, `free`/`unpriced`), aggregate savings and upcoming renewals. The weekly report includes the subscription ROI table and next-7-day renewals; a background loop emits one-shot renewal reminders (`roiAdvisor`) for idle/underutilized subscriptions before renewal.
+- Portable policy bundles and template library (#1273): export and import routing policy slices (`routingRules`, `taskRouting`, `scheduleRules`, `routingPresets`, `modelEquivalence`, `quotaPlan`, `experienceMode`) as a versioned JSON bundle with abstract roles instead of local account refs, a strict whitelist, secret/local-path scan refusal, role mapping and diff preview before applying, atomic settings save with automatic backup and one-click rollback. Four built-in templates (`budget-saver`, `night-marathon`, `max-reliability`, `local-first`) are available via `/dsh-subscriptions/policy/*` and the settings card.
+
 ## [0.9.32] - 2026-12-27
 
 ### Added
