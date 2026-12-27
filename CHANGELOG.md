@@ -1,5 +1,28 @@
 ## [Unreleased]
 
+## [0.9.29] - 2026-12-27
+
+### Added
+
+- Opt-in fallback context compaction: when a cascade fallback lands on a model
+  with a smaller context window, old tool output and media are trimmed and
+  middle turns dropped while the system prompt, tool schemas, first user goal
+  and latest turns are preserved (#1266).
+- Smart escalation (#1269): opt-in `smartEscalation` pairs start on the
+  economy model and move one step up to the flagship after a malformed, empty
+  or truncated turn, or a repeated identical tool call. The escalated model is
+  chosen before the stream starts, sticks for `stickTurns` requests and is
+  refused when `maxEscalationsPerSession`, the provider budget or flagship
+  availability blocks it. `/status` and `/metrics` expose escalations and
+  reasons.
+- Hedged requests (#1263): opt-in `hedging` races one duplicate attempt on a
+  second healthy account after `hedgeAfterMs`, returns the first meaningful
+  chunk and aborts the loser with `hedge_lost` without touching its reliability
+  or quarantine state. The gate skips hedging below two healthy accounts, over
+  `skipIfContextTokensOver`/`maxBudgetPctUsed`, in the background lane and
+  outside speed mode. `/status` and `/metrics` expose hedges, wins and saved
+  TTFT.
+
 ## [0.9.28] - 2026-12-26
 
 ### Added

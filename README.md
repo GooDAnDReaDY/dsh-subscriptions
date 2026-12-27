@@ -201,6 +201,9 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Stream resilience** — idle SSE timeout, empty-response detection and a transient retry with account rotation, so a stalled connection does not end the turn.
 * **Provider incident radar** — when several accounts of the same provider hit upstream 5xx/overload errors in a short window, the provider is paused temporarily and the existing cascade/Ollama fallback runs. Single-account 401/402/429 failures keep the normal per-account cooldown.
 * **Passive Quality Sentinel** — a rolling per-account window watches HTTP 200 replies for malformed tool calls, empty answers, truncated streams and a tokens/sec collapse against a 7-day baseline. A degraded account loses a bounded share of its rotation weight instead of being blocked, and returns to full weight after normal samples. Scores and reasons appear in `/status`, `/metrics` and the account card; `qualitySentinel.enabled: false` turns it off.
+* **Fallback context compaction** — opt-in `fallbackCompaction` shrinks a copy of the history only when a cascade lands on a model with a smaller context window: old tool output and media are trimmed, middle turns dropped, and the system prompt, tool schemas, first user goal, recent turns and tool call/result pairs are preserved. A candidate that still cannot fit is skipped instead of receiving an oversized request.
+* **Smart escalation** — opt-in `smartEscalation` pairs start on the economy model and move one step up to the flagship after a malformed, empty or truncated turn or a repeated identical tool call. The flagship is chosen before streaming, sticks for `stickTurns` requests and is refused when the budget or flagship availability blocks it.
+* **Hedged requests** — opt-in `hedging` races one duplicate attempt on a second healthy account after `hedgeAfterMs`, returns the first meaningful chunk and aborts the loser with `hedge_lost` without touching its reliability or quarantine state. The gate skips small pools, large contexts, over-budget requests, background lanes and non-speed sessions.
 * **Cache-aware sticky sessions** — a session stays on the same account and model for the configured prompt-cache TTL, then may move; a mid-stream failure releases the pin immediately. `/status`, `/metrics` and diagnostics expose active pins, cache hit rate and saved cache-read tokens.
 * **Proactive token heartbeat** — background refresh runs *before* expiry, so the first query after a gap does not pay the refresh latency.
 * **Guaranteed request timeouts** — vendor probes and quota calls carry explicit abort timers, so a hanging socket cannot wedge the pool during an outage.
@@ -399,6 +402,26 @@ dsh-subscriptions:
       mode: shape-only      # shape-only (no prompt text) | redacted-full
       maxEntries: 50
       maxBodyBytes: 16384
+  fallbackCompaction:       # #1266: shrink history only when cascade target is smaller
+    enabled: false
+    keepRecentTurns: 6
+    maxToolResultChars: 1500
+    dropOldMedia: true
+    safetyMarginPct: 10
+  smartEscalation:          # #1269: economy model first, flagship on a proven struggle
+    enabled: false
+    pairs: []
+    escalateOnMalformedToolCall: true
+    escalateOnToolLoopCount: 2
+    stickTurns: 2
+    maxEscalationsPerSession: 5
+  hedging:                  # #1263: one speculative duplicate after hedgeAfterMs
+    enabled: false
+    onlyInSpeedMode: true
+    hedgeAfterMs: 4000
+    maxHedgesPerRequest: 1
+    maxBudgetPctUsed: 80
+    skipIfContextTokensOver: 32000
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:

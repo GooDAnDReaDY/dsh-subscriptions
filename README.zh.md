@@ -163,6 +163,9 @@ customVendors:
 * **流式自愈** — SSE 空闲超时、空响应检测与带账号轮换的短暂重试，避免连接卡死毁掉整轮对话。
 * **供应商事故雷达** — 同一供应商的多个账号在短窗口内出现上游 5xx/过载错误时，暂时暂停该供应商并走现有 cascade/Ollama 回退；单个账号的 401/402/429 仍按普通冷却处理。
 * **被动质量哨兵** — 每个账号的滚动窗口监控 HTTP 200 响应中的工具调用格式错误、空回答、截断流以及相对 7 天基线的 tokens/sec 下降。退化账号只损失有限比例的轮换权重，不会被完全阻断，并在正常样本后自动恢复。评分与原因显示在 `/status`、`/metrics` 和账号卡片中；`qualitySentinel.enabled: false` 可关闭。
+* **回退上下文压缩** — opt-in `fallbackCompaction` 只在级联回退到更小上下文窗口的模型时压缩历史副本：裁剪旧工具输出和媒体、丢弃中间轮次，同时保留 system 提示、工具 schema、首个用户目标、最近轮次以及 tool_use/tool_result 配对。仍放不下的候选会被跳过，而不是发送超限请求。
+* **智能升级** — opt-in `smartEscalation` 先使用经济模型；在格式错误、空回答、截断或重复相同工具调用后，单步升级到旗舰模型。旗舰模型在开始流式输出前选定，保持 `stickTurns` 个请求，并在预算或可用性受限时拒绝升级。
+* **Hedged 请求** — opt-in `hedging` 在 `hedgeAfterMs` 后向第二个健康账号发起一次重复请求，返回首个有效内容块，并以 `hedge_lost` 取消失败方，不影响其可靠性和隔离状态。门控会跳过小账号池、大上下文、超预算请求、后台任务和非 speed 会话。
 * **缓存感知粘性会话** — 会话在配置的 prompt-cache TTL 内保持同一账号和模型，之后可迁移；流中途失败会立即解除绑定。`/status`、`/metrics` 和诊断会显示活跃绑定、缓存命中率与节省的 cache-read token。
 * **主动令牌心跳** — 在过期**之前**后台刷新，使间隔后的首个请求不必额外等待。
 * **强制超时** — 供应商探测与配额查询带显式中断计时器，故障期间挂死的套接字不会拖住整个池。
@@ -361,6 +364,26 @@ dsh-subscriptions:
       mode: shape-only      # shape-only（不保存提示词文本）| redacted-full
       maxEntries: 50
       maxBodyBytes: 16384
+  fallbackCompaction:       # #1266: 仅在目标窗口更小时压缩
+    enabled: false
+    keepRecentTurns: 6
+    maxToolResultChars: 1500
+    dropOldMedia: true
+    safetyMarginPct: 10
+  smartEscalation:          # #1269: 经济模型起步，遇到困难升级
+    enabled: false
+    pairs: []
+    escalateOnMalformedToolCall: true
+    escalateOnToolLoopCount: 2
+    stickTurns: 2
+    maxEscalationsPerSession: 5
+  hedging:                  # #1263: hedgeAfterMs 后发起一次重复请求
+    enabled: false
+    onlyInSpeedMode: true
+    hedgeAfterMs: 4000
+    maxHedgesPerRequest: 1
+    maxBudgetPctUsed: 80
+    skipIfContextTokensOver: 32000
   # 槽位字段: expiresAt (毫秒)、proxyUrl (http/https/socks5://)
   accounts:
     codex:
