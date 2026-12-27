@@ -191,6 +191,9 @@ customVendors:
 * **优先级通道与额度预留** — opt-in `quotaLanes` 将请求归类为 `interactive`、`subagent` 或 `background`/`cron`，为交互流量保留账户窗口配额，非交互通道耗尽时按策略降级、排队或以 `lane_quota_reserved` 拒绝。并发队列优先服务高优先级等待者，并通过 aging 避免饥饿；`/status` 与分析接口展示各通道的请求/token 使用量。
 * **节点状态联邦** — opt-in `federation` 在可信 DSH 节点之间通过 HTTP push 或共享追加文件同步经 HMAC-SHA256 认证的紧凑 lease、cooldown、quarantine 与 quota-delta 事件。账户 ID 使用哈希，拒绝私有/回环 peer URL，校验 timestamp/nonce 防重放，离线节点保留有界发件箱且不影响本地运行。
 * **地理安全代理故障转移** — `proxyGeoSafeFailover` 支持 `proxyPool` 中的 `{ url, country, region }` 条目，将 Cloudflare/地区/代理认证等代理出口阻断与账户故障区分开。被封出口按供应商隔离，并在同一国家/地区的健康代理上重试；`strictGeoMatch` 绝不跨国家，重试预算内连续 403 会升级为账户错误，API/UI 展示按供应商的隔离状态。
+* **本地 OpenAI / Anthropic 兼容网关** — 可选的 `localGateway` 在回环地址（默认 `127.0.0.1:3091`）暴露 `/v1/chat/completions`、`/v1/messages` 与 `/v1/models`，支持 SSE 流式、工具调用、客户端断开取消，并复用现有轮换/级联/`budget-guard` 管道。客户端令牌只保存 SHA-256 哈希，明文仅显示一次，可立即撤销，并支持 preset、allowedModels、每日 USD 上限与 RPM/TPM 限制；外部用量按 `clientId` 归集到分析。设置卡片提供令牌管理与 `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` 片段。
+* **可观测性导出** — 可选 `observability.otlp` 以零依赖 OTLP/HTTP JSON 批量发送 span（`dsh.llm.request`、`dsh.route.select`、`dsh.upstream.attempt`），支持采样、有界缓冲、拒绝私有/回环端点与提示词/密钥脱敏。`/metrics` 新增 TTFT 直方图、剩余配额、熔断状态、后台循环连续失败与活跃租约；`docs/observability/` 提供 Grafana 仪表盘与 Alertmanager 规则。
+* **端到端 Smoke Probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` 与 `POST /dsh-subscriptions/proxies/:id/smoke-probe` 依次检查认证、指定代理、目录、最小流式响应（含 TTFT）及可选工具调用，支持每步 15 秒超时、15 秒冷却、并发 409、凭据脱敏并保存 `lastProbe`。账号卡片提供一键检查与步骤清单。
 * **匿名诊断报告** — 一键生成报告（插件与运行时版本、系统、各供应商健康计数、HTTP 状态聚合、带原因与耗时的最近失败、非敏感配置），可直接粘贴进 issue。令牌、邮箱、凭据名与代理地址一律排除，并有测试强制。
 * **指标接口** — 便于抓取的摘要，给更愿意观察而非点击的人。
 * **非阻塞历史** — 落盘经过异步防抖，高吞吐流式不会阻塞事件循环。
@@ -425,6 +428,24 @@ dsh-subscriptions:
     strictGeoMatch: true
     proxyQuarantineMs: 1800000
     maxProxyRetriesPerRequest: 2
+  observability:            # #1270: OTLP 追踪与 Prometheus 标签
+    prometheus:
+      includeAccountLabels: false
+    otlp:
+      enabled: false
+      endpoint: "http://127.0.0.1:4318/v1/traces"
+      serviceName: dsh-subscriptions
+      sampleRate: 1.0
+      batchSize: 50
+      flushIntervalMs: 5000
+      headersEnv: ""
+  localGateway:             # #1258: 回环 OpenAI/Anthropic 网关
+    enabled: false
+    host: "127.0.0.1"
+    port: 3091
+    requireAuth: true
+    defaultPreset: balanced
+    maxConcurrentRequests: 8
   # 槽位字段: expiresAt (毫秒)、proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -439,6 +460,20 @@ dsh-subscriptions:
       - ref: GROK_OAUTH_1
         label: "X Premium"
 ```
+
+
+### 让外部 CLI 与 IDE 使用订阅池
+
+开启 `localGateway.enabled: true`（默认仅回环地址），在设置卡片或通过 `POST /dsh-subscriptions/gateway/tokens` 创建令牌，然后配置本地工具：
+
+```bash
+export OPENAI_BASE_URL="http://127.0.0.1:3091/v1"
+export OPENAI_API_KEY="dshgw_..."
+export ANTHROPIC_BASE_URL="http://127.0.0.1:3091"
+export ANTHROPIC_API_KEY="dshgw_..."
+```
+
+OpenAI SDK、Aider、Continue 使用 `/v1/chat/completions` 与 `/v1/models`；Claude Code 使用 `/v1/messages`。请求仍经过账号轮换、配额、级联回退与 `budget-guard`，分析中按令牌的 `clientId` 统计。撤销令牌立即生效；绑定非回环地址必须同时设置 `allowNonLoopback: true` 与 `requireAuth: true`。
 
 ### 自定义供应商与主机信任
 
@@ -468,10 +503,11 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-插件在 DSH Web 服务器上注册了 69 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
+插件在 DSH Web 服务器上注册了 74 个精确路由。此表由 `scripts/route-doc.mjs` 从 `lib/` 生成，请勿手动编辑。除非另有说明，路由接受同源或回环请求，写入请求必须携带与主机匹配的 `Origin` 或 `Referer`（#782）。
 
 | 路由 | Methods | 分组 |
 |---|---|---|
+| `/dsh-subscriptions/accounts/` | POST | accounts |
 | `/dsh-subscriptions/accounts/local-recovery` | POST | accounts |
 | `/dsh-subscriptions/accounts/next-slot` | POST | accounts |
 | `/dsh-subscriptions/accounts/switch-organization` | POST | accounts |
@@ -492,6 +528,9 @@ dsh-subscriptions:
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/status` | GET | gateway |
+| `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |
@@ -514,6 +553,7 @@ dsh-subscriptions:
 | `/dsh-subscriptions/probe` | GET | probe |
 | `/dsh-subscriptions/provider-packs/catalog` | GET | provider-packs |
 | `/dsh-subscriptions/provider-packs/validate` | POST | provider-packs |
+| `/dsh-subscriptions/proxies/` | POST | proxies |
 | `/dsh-subscriptions/proxy-check` | POST | proxy-check |
 | `/dsh-subscriptions/proxy/` | GET, POST | proxy |
 | `/dsh-subscriptions/quarantine/park` | POST | quarantine |

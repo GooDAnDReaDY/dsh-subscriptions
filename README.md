@@ -229,6 +229,9 @@ The declared shapes are covered by `test/fixtures/quota-shapes.json` and `test/p
 * **Priority lanes and quota reservations** — opt-in `quotaLanes` classifies requests as `interactive`, `subagent` or `background`/`cron`, keeps a reserved share of each account window for interactive work and downgrades, queues or rejects exhausted non-interactive lanes with `lane_quota_reserved`. The concurrency queue serves higher-priority waiters first and ages long waiters to avoid starvation; `/status` and analytics show per-lane request/token usage.
 * **Peer state federation** — opt-in `federation` syncs compact HMAC-SHA256-authenticated lease, cooldown, quarantine and quota-delta events between trusted DSH nodes over HTTP push or a shared append-only file. Account ids are hashed, private/loopback peer URLs are rejected, replay nonces and timestamps are validated, and offline peers keep a bounded outbox without affecting local operation.
 * **Geo-safe proxy failover** — `proxyGeoSafeFailover` supports `{ url, country, region }` entries in `proxyPool` and distinguishes Cloudflare/geo/auth proxy blocks from account failures. A blocked exit is quarantined per vendor and retried on another healthy proxy in the same country/region; `strictGeoMatch` never crosses countries, repeated 403s across the retry budget escalate to the account, and the API/UI expose per-vendor quarantine state.
+* **Local OpenAI / Anthropic gateway** — opt-in `localGateway` exposes the subscription pool on a loopback listener (default `127.0.0.1:3091`) at `/v1/chat/completions`, `/v1/messages` and `/v1/models`, with SSE streaming, tool calls, client-disconnect cancellation and the normal rotation/cascade/budget-guard pipeline. Client tokens are stored as SHA-256 hashes, shown in clear once, revocable immediately, and can carry a preset, allowed models, daily USD spend cap and RPM/TPM limits; analytics attributes external usage by `clientId`. The settings card manages tokens and shows `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` snippets.
+* **Observability export** — opt-in `observability.otlp` sends batched zero-dependency OTLP/HTTP JSON spans (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) with sampling, bounded buffering, private-endpoint rejection and prompt/secret redaction. `/metrics` adds TTFT histograms, quota ratios, breaker state, background-loop failures and active leases; a Grafana dashboard and Alertmanager rules are in `docs/observability/`.
+* **End-to-end smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` and `POST /dsh-subscriptions/proxies/:id/smoke-probe` run a five-step checklist (auth, assigned proxy, catalog, minimal streaming TTFT, optional tool call) with 15s step timeout, per-account cooldown, in-flight 409, masked credentials and persisted `lastProbe` results. The account card has a one-click probe checklist.
 * **Anonymized diagnostics report** — one click produces a report (plugin and runtime versions, OS, per-vendor health counters, aggregate HTTP status counts, recent failures with their reasons and timings, non-secret settings) ready to paste into an issue. Tokens, emails, credential refs and proxy URLs are excluded, and tests enforce that.
 * **Metrics endpoint** — a summary suitable for scraping, for operators who watch rather than click.
 * **Non-blocking history store** — disk persistence is debounced asynchronously so a high-throughput stream does not block the event loop.
@@ -463,6 +466,24 @@ dsh-subscriptions:
     strictGeoMatch: true
     proxyQuarantineMs: 1800000
     maxProxyRetriesPerRequest: 2
+  observability:            # #1270: OTLP traces + Prometheus labels
+    prometheus:
+      includeAccountLabels: false
+    otlp:
+      enabled: false
+      endpoint: "http://127.0.0.1:4318/v1/traces"
+      serviceName: dsh-subscriptions
+      sampleRate: 1.0
+      batchSize: 50
+      flushIntervalMs: 5000
+      headersEnv: ""
+  localGateway:             # #1258: loopback OpenAI/Anthropic gateway
+    enabled: false
+    host: "127.0.0.1"
+    port: 3091
+    requireAuth: true
+    defaultPreset: balanced
+    maxConcurrentRequests: 8
   # Per-slot fields: expiresAt (ms epoch), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -477,6 +498,20 @@ dsh-subscriptions:
       - ref: GROK_OAUTH_1
         label: "X Premium"
 ```
+
+
+### Use the subscription pool from external CLI and IDE tools
+
+Enable `localGateway.enabled: true` (loopback only by default), create a token in the settings card or with `POST /dsh-subscriptions/gateway/tokens`, then configure local tools:
+
+```bash
+export OPENAI_BASE_URL="http://127.0.0.1:3091/v1"
+export OPENAI_API_KEY="dshgw_..."
+export ANTHROPIC_BASE_URL="http://127.0.0.1:3091"
+export ANTHROPIC_API_KEY="dshgw_..."
+```
+
+OpenAI SDK, Aider and Continue use `/v1/chat/completions` and `/v1/models`; Claude Code uses `/v1/messages`. Requests still rotate through balances, quota windows, cascade fallback and `budget-guard`, and appear in analytics under the token's `clientId`. Revoking a token takes effect immediately; non-loopback binds require `allowNonLoopback: true` plus `requireAuth: true`.
 
 ### Custom providers and host trust
 
@@ -527,10 +562,11 @@ The complete, generated route catalog follows. The routes you are most likely to
 
 <!-- routes:begin -->
 
-The plugin registers 69 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
+The plugin registers 74 exact routes on the DSH web server. This table is generated from `lib/` by `scripts/route-doc.mjs`; do not edit it by hand. Unless noted, routes accept same-origin or loopback requests, and mutating requests must carry `Origin` or `Referer` matching the host (#782).
 
 | Route | Methods | Group |
 |---|---|---|
+| `/dsh-subscriptions/accounts/` | POST | accounts |
 | `/dsh-subscriptions/accounts/local-recovery` | POST | accounts |
 | `/dsh-subscriptions/accounts/next-slot` | POST | accounts |
 | `/dsh-subscriptions/accounts/switch-organization` | POST | accounts |
@@ -551,6 +587,9 @@ The plugin registers 69 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/status` | GET | gateway |
+| `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |
@@ -573,6 +612,7 @@ The plugin registers 69 exact routes on the DSH web server. This table is genera
 | `/dsh-subscriptions/probe` | GET | probe |
 | `/dsh-subscriptions/provider-packs/catalog` | GET | provider-packs |
 | `/dsh-subscriptions/provider-packs/validate` | POST | provider-packs |
+| `/dsh-subscriptions/proxies/` | POST | proxies |
 | `/dsh-subscriptions/proxy-check` | POST | proxy-check |
 | `/dsh-subscriptions/proxy/` | GET, POST | proxy |
 | `/dsh-subscriptions/quarantine/park` | POST | quarantine |

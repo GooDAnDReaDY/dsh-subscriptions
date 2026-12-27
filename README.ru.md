@@ -191,6 +191,9 @@ customVendors:
 * **Приоритетные полосы и резерв квот** — opt-in `quotaLanes` относит запрос к `interactive`, `subagent` или `background`/`cron`, резервирует долю окна аккаунта для интерактивной работы и при исчерпании переводит не-интерактивные полосы на downgrade/queue/reject с ошибкой `lane_quota_reserved`. Очередь параллельности сначала обслуживает более высокий приоритет и повышает приоритет долго ждущих запросов (aging); `/status` и аналитика показывают расход по полосам.
 * **Федерация состояния пулов** — opt-in `federation` синхронизирует компактные события lease, cooldown, quarantine и quota-дельт с HMAC-SHA256 между доверенными узлами DSH по HTTP push или через общий append-only файл. Идентификаторы аккаунтов хэшируются, приватные/loopback URL пиров отклоняются, timestamp/nonce защищают от replay, а оффлайн-пиры оставляют события в ограниченном буфере и не мешают локальной работе.
 * **Geo-safe proxy failover** — `proxyGeoSafeFailover` поддерживает объекты `{ url, country, region }` в `proxyPool` и отличает блокировку прокси (Cloudflare, geo, auth) от ошибки аккаунта. Заблокированный выход уходит в карантин только для данного вендора, запрос повторяется через другой здоровый прокси той же страны/региона; `strictGeoMatch` не меняет страну, повторные 403 на разных прокси эскалируются на аккаунт, а API/UI показывают карантин по вендорам.
+* **Локальный OpenAI / Anthropic шлюз** — опциональный `localGateway` публикует пул подписок на loopback-порту (по умолчанию `127.0.0.1:3091`) по адресам `/v1/chat/completions`, `/v1/messages` и `/v1/models`: SSE-стриминг, tool calls, отмена при разрыве соединения и обычный конвейер ротации/каскада/`budget-guard`. Токены клиентов хранятся как SHA-256 хэши, показываются открыто один раз, отзываются мгновенно и поддерживают preset, allowedModels, дневной лимит USD и RPM/TPM; расход внешних клиентов учитывается по `clientId`. В карточке настроек есть выпуск/отзыв токенов и готовые сниппеты `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`.
+* **Наблюдаемость** — опциональный `observability.otlp` батчами отправляет zero-dependency OTLP/HTTP JSON спаны (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) с сэмплированием, ограниченным буфером, запретом приватных/loopback endpoint'ов и редакцией промптов/секретов. `/metrics` добавляет гистограммы TTFT, остатки квот, состояние breaker, сбои фоновых циклов и активные lease; готовый Grafana-дашборд и правила Alertmanager лежат в `docs/observability/`.
+* **End-to-End smoke probe** — `POST /dsh-subscriptions/accounts/:id/smoke-probe` и `POST /dsh-subscriptions/proxies/:id/smoke-probe` выполняют чеклист из пяти шагов (auth, назначенный прокси, каталог, минимальный stream с TTFT, опциональный tool call) с таймаутом 15с на шаг, cooldown 15с, 409 для параллельного запуска, маскированием учётных данных и сохранением `lastProbe`. В карточке аккаунта есть кнопка проверки и наглядный чеклист.
 * **Анонимизированный отчёт** — один клик даёт отчёт (версии плагина и рантайма, ОС, счётчики по вендорам, агрегаты HTTP-статусов, последние ошибки с причинами и таймингами, несекретные настройки), готовый для вставки в issue. Токены, email, имена учётных записей и адреса прокси исключены, и это проверяется тестами.
 * **Метрики** — сводка, удобная для скрейпинга, для тех, кто наблюдает, а не нажимает.
 * **Неблокирующая история** — запись на диск дебаунсится асинхронно, чтобы интенсивный стриминг не останавливал event loop.
@@ -425,6 +428,24 @@ dsh-subscriptions:
     strictGeoMatch: true
     proxyQuarantineMs: 1800000
     maxProxyRetriesPerRequest: 2
+  observability:            # #1270: OTLP-трейсы и метки Prometheus
+    prometheus:
+      includeAccountLabels: false
+    otlp:
+      enabled: false
+      endpoint: "http://127.0.0.1:4318/v1/traces"
+      serviceName: dsh-subscriptions
+      sampleRate: 1.0
+      batchSize: 50
+      flushIntervalMs: 5000
+      headersEnv: ""
+  localGateway:             # #1258: локальный OpenAI/Anthropic шлюз
+    enabled: false
+    host: "127.0.0.1"
+    port: 3091
+    requireAuth: true
+    defaultPreset: balanced
+    maxConcurrentRequests: 8
   # Поля слота: expiresAt (ms), proxyUrl (http/https/socks5://)
   accounts:
     codex:
@@ -439,6 +460,20 @@ dsh-subscriptions:
       - ref: GROK_OAUTH_1
         label: "X Premium"
 ```
+
+
+### Подключение внешних CLI и IDE к пулу подписок
+
+Включите `localGateway.enabled: true` (по умолчанию только loopback), выпустите токен в карточке настроек или через `POST /dsh-subscriptions/gateway/tokens`, затем настройте локальные инструменты:
+
+```bash
+export OPENAI_BASE_URL="http://127.0.0.1:3091/v1"
+export OPENAI_API_KEY="dshgw_..."
+export ANTHROPIC_BASE_URL="http://127.0.0.1:3091"
+export ANTHROPIC_API_KEY="dshgw_..."
+```
+
+OpenAI SDK, Aider и Continue используют `/v1/chat/completions` и `/v1/models`; Claude Code — `/v1/messages`. Запросы проходят обычную ротацию, квоты, каскад и `budget-guard`, а в аналитике видны под `clientId` токена. Отозванный токен перестаёт работать сразу; привязка к не-loopback адресу требует `allowNonLoopback: true` и `requireAuth: true`.
 
 ### Кастомные провайдеры и доверие хостам
 
@@ -468,10 +503,11 @@ dsh-subscriptions:
 
 <!-- routes:begin -->
 
-Плагин регистрирует 69 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
+Плагин регистрирует 74 exact-маршрутов на web-сервере DSH. Таблица генерируется из `lib/` скриптом `scripts/route-doc.mjs`; не редактируйте её вручную. Если не указано иное, маршруты принимают same-origin или loopback запросы, а пишущие запросы обязаны нести `Origin` или `Referer`, совпадающий с хостом (#782).
 
 | Маршрут | Methods | Группа |
 |---|---|---|
+| `/dsh-subscriptions/accounts/` | POST | accounts |
 | `/dsh-subscriptions/accounts/local-recovery` | POST | accounts |
 | `/dsh-subscriptions/accounts/next-slot` | POST | accounts |
 | `/dsh-subscriptions/accounts/switch-organization` | POST | accounts |
@@ -492,6 +528,9 @@ dsh-subscriptions:
 | `/dsh-subscriptions/federation/events` | POST | federation |
 | `/dsh-subscriptions/federation/status` | GET | federation |
 | `/dsh-subscriptions/flight-recorder` | GET, POST | flight-recorder |
+| `/dsh-subscriptions/gateway/status` | GET | gateway |
+| `/dsh-subscriptions/gateway/tokens` | DELETE, GET, POST | gateway |
+| `/dsh-subscriptions/gateway/tokens/` | DELETE | gateway |
 | `/dsh-subscriptions/health` | GET | health |
 | `/dsh-subscriptions/heartbeat/run` | POST | heartbeat |
 | `/dsh-subscriptions/history` | GET | history |
@@ -514,6 +553,7 @@ dsh-subscriptions:
 | `/dsh-subscriptions/probe` | GET | probe |
 | `/dsh-subscriptions/provider-packs/catalog` | GET | provider-packs |
 | `/dsh-subscriptions/provider-packs/validate` | POST | provider-packs |
+| `/dsh-subscriptions/proxies/` | POST | proxies |
 | `/dsh-subscriptions/proxy-check` | POST | proxy-check |
 | `/dsh-subscriptions/proxy/` | GET, POST | proxy |
 | `/dsh-subscriptions/quarantine/park` | POST | quarantine |

@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.9.32] - 2026-12-27
+
+### Added
+
+- Local OpenAI/Anthropic-compatible gateway (#1258): opt-in `localGateway` starts a loopback HTTP listener (default `127.0.0.1:3091`) with `/v1/chat/completions`, `/v1/messages` and `/v1/models`, SSE streaming, tool calls, client-disconnect abort and the normal adapter rotation/cascade/budget-guard pipeline. Client tokens are stored as SHA-256 hashes, returned in clear only once, can be revoked instantly and carry an optional routing preset, allowedModels, maxDailyUsd, RPM/TPM limits; `/dsh-subscriptions/gateway/status` and `/gateway/tokens` manage them. External spend is attributed by `clientId` in history and analytics. Port conflicts degrade the gateway without crashing DSH, non-loopback binds require `allowNonLoopback` plus auth, and the settings card issues tokens with ready `OPENAI_BASE_URL`/`ANTHROPIC_BASE_URL` snippets.
+- OpenTelemetry and extended Prometheus observability (#1270): `observability.otlp` adds a zero-dependency batched OTLP/HTTP JSON exporter (`dsh.llm.request`, `dsh.route.select`, `dsh.upstream.attempt`) with sampling, bounded 200-span buffer, private/loopback endpoint rejection, env header loading and prompt/secret redaction. `/metrics` adds `dsh_subs_ttft_seconds` histograms by vendor/model, quota remaining ratio, circuit-breaker state, loop consecutive failures and active leases while keeping legacy metrics; account labels remain opt-in and model labels are normalised. Ready Grafana dashboard and Alertmanager rules live in `docs/observability/`.
+- Account and proxy end-to-end smoke probe (#1271): `POST /dsh-subscriptions/accounts/:id/smoke-probe` and `POST /dsh-subscriptions/proxies/:id/smoke-probe` run a five-step checklist (auth/refresh, assigned proxy, catalog/quota, one-token stream with TTFT, optional tool call) with 15s per-step timeout, 15s cooldown, in-flight 409, bounded `max_tokens`, masked credentials and persisted `lastProbe` metadata. The account card adds a probe button with a step checklist.
+
+### Fixed
+
+- Account credentials view exposes `lastProbe`; gateway and probe routes are registered and covered by route smoke tests and documentation.
+
 ## [0.9.31] - 2026-12-27
 
 ### Added
